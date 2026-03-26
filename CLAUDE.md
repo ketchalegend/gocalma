@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+GoCalma is a local-first, browser-based PDF PII redaction tool. Users upload PDFs, the app detects sensitive information (names, addresses, IDs, etc.) entirely in-browser, and exports redacted PDFs with encrypted `.gocalma` key files for reversible restoration. No document content is sent to any server.
+
+## Commands
+
+```bash
+npm install && npm run setup   # Install deps + download NER model & OCR language data
+npm run dev                    # Start Vite dev server
+npm run build                  # TypeScript check + Vite production build
+npm run lint                   # ESLint
+npm run test                   # Vitest unit tests
+npm run test:fast              # Unit tests excluding slow integration/OCR tests
+npm run test:watch             # Vitest in watch mode
+npm run test:e2e               # Playwright end-to-end tests
+npm run test:all               # Unit + e2e combined
+npm run evaluate               # Run ground-truth evaluator (reports macro recall)
+```
+
+Tests live in `src/tests/` and are configured in `vite.config.ts` (jsdom environment, setup file at `src/tests/setup.ts`). Run a single test file with `npx vitest run src/tests/<file>.test.ts`.
+
+## Architecture
+
+### Detection Pipeline
+
+The core pipeline: **extract text** -> **detect PII** -> **user review** -> **redact** -> **export**.
+
+- **`src/core/pdf/extractor.ts`** — Extracts text and layout from PDFs using `pdfjs-dist`. Produces `ExtractedPdf` with per-page text, bounding boxes, and character spans.
+- **`src/core/pii/detector.ts`** — Multi-strategy PII detection combining: regex patterns, local NER (Transformers.js via `@xenova/transformers`), optional local NER server, and context-based rules. All detection runs in-browser.
+- **`src/core/pii/patterns.ts`** — Regex patterns with per-type confidence scores and optional validators (e.g. Luhn check for credit cards).
+- **`src/core/ocr/ocr-detector.ts`** — Local OCR via `tesseract.js` for scanned/image-heavy pages, gated by feature flag in `ocr/feature-flag.ts`.
+
+### Redaction
+
+- **`src/core/redaction/service.ts`** — Orchestrates the full redaction package: tokenization, visual redaction, OCR overlay redaction, optional page flattening, key file creation, and audit trail generation.
+- **`src/core/redaction/pdf-redactor.ts`** — Draws visual redactions on PDF pages using `pdf-lib`.
+- **`src/core/ocr/ocr-redaction.ts`** — Pixel-level redaction: renders pages to images, paints black over detected regions, replaces page content. This removes the underlying text layer so redacted content is not selectable/searchable.
+- **`src/core/redaction/token-service.ts`** — Replaces PII text with tokens (supports modes: redact, mask, hash, highlight, synthesize).
+- **`src/core/redaction/page-flattener.ts`** — Optional full-page flattening for maximum security.
+- **`src/core/redaction/synthesizer.ts`** — Generates synthetic replacement data for the "synthesize" redaction mode.
+- **`src/core/redaction/risk-score.ts`** — Computes risk severity scores based on detection types and counts.
+- **`src/core/redaction/audit-trail.ts`** — Generates audit trail metadata for redacted documents.
+- **`src/core/redaction/metadata-scrub.ts`** — Removes PDF metadata fields.
+
+### Security & Restoration
+
+- **`src/core/security/key-manager.ts`** — AES-GCM encryption/decryption for key files. Creates `.gocalma` files containing encrypted token mappings and optionally the original PDF.
+- **`src/core/redaction/unredact.ts`** — Restores original documents from a redacted PDF + `.gocalma` key file.
+
+### Types
+
+- **`src/types/domain.ts`** — Central type definitions: `Detection`, `PiiType`, `RedactionMode`, `KeyFilePayload`, `ExtractedPdf`, etc. All PII types are defined in the `PII_TYPES` const array.
+
+### Frontend
+
+React 19 app built with Vite. UI code lives in `src/ui/`.
+
+### Evaluation
+
+- **`scripts/evaluate-ground-truth.ts`** — Evaluates detection recall against ground-truth annotations in `ground-truth/`.
+- **`src/core/ground-truth/schema.ts`** + **`src/core/metrics/scoring.ts`** — Schema validation and scoring logic.
+
+## Key Design Decisions
+
+- **Pixel-level redaction**: Text-based pages are rendered to images with redaction regions painted over, then the page is replaced. This removes the text layer entirely, preventing OS data detectors from reading "redacted" content.
+- **Detection sources**: Each `Detection` has a `source` field (`regex | ner | ocr | context`) tracking how it was found. OCR detections are handled separately from text detections in the redaction pipeline.
+- **Redaction modes**: Five modes (`redact`, `mask`, `hash`, `highlight`, `synthesize`) controlled via `RedactionOptions.mode`.
+- **Key file versions**: `KeyFilePayload.version` tracks format evolution (`1.0.0` through `1.2.0`). Version `1.2.0` adds optional password protection and embedded original PDF.
