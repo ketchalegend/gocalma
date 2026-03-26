@@ -356,7 +356,7 @@ const CONTEXT_RULES: ContextRule[] = [
   {
     type: 'ADDRESS',
     pattern:
-      /\b(address|adresse|direcci[oó]n|indirizzo)\b\s*[:-]?\s*([^\n]{6,120})/giu,
+      /\b(address|adresse|direcci[oó]n|indirizzo)\b\s*[:-]?\s*((?:(?!\b(?:claim|policy|insurance|phone|tel|fax|email|patient|national|coverage|insured)\b)[^\n]){6,120})/giu,
     valueGroup: 2,
   },
   {
