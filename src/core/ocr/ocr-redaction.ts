@@ -208,8 +208,12 @@ async function replacePageWithImage(
   const pageWidth = page.getWidth();
   const pageHeight = page.getHeight();
 
+  // Remove the old page (including its text layer) and insert a fresh one
+  pdfDoc.removePage(pageIndex);
+  const newPage = pdfDoc.insertPage(pageIndex, [pageWidth, pageHeight]);
+
   const jpg = await pdfDoc.embedJpg(imageBytes);
-  page.drawImage(jpg, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+  newPage.drawImage(jpg, { x: 0, y: 0, width: pageWidth, height: pageHeight });
 }
 
 /**
