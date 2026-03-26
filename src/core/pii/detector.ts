@@ -957,6 +957,8 @@ function isLikelyStandaloneNameLine(text: string): boolean {
   const cleaned = text.trim().replace(/\s+/g, ' ');
   const normalized = cleaned
     .replace(/\b(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+/gi, '')
+    // Strip common field labels before name evaluation
+    .replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '')
     .replace(/[,:;]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1009,8 +1011,13 @@ function detectStandaloneBlocks(page: ExtractedPage): Detection[] {
     const hasAddressBelow = nextLine && (isLikelyStreetLine(nextLine) || isLikelyPostalCityLine(nextLine));
     if (!hasAddressBelow) continue;
 
+    // Strip label prefix for cleaner detection text
+    const strippedName = line.text.replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '').trim();
+    const nameOffset = line.text.indexOf(strippedName);
+    const nameStart = nameOffset >= 0 ? line.start + nameOffset : line.start;
+    const nameEnd = nameStart + strippedName.length;
     detections.push(
-      mapMatchToDetection(page, 'PERSON', line.text, line.start, line.end, 'context', 0.94),
+      mapMatchToDetection(page, 'PERSON', strippedName, nameStart, nameEnd, 'context', 0.94),
     );
 
     const line2 = lines[index + 1];
@@ -1048,8 +1055,12 @@ function detectStandaloneBlocks(page: ExtractedPage): Detection[] {
       : findTextRange(page.text, nameText);
     if (!nameRange) continue;
 
+    const strippedGeoName = nameText.replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '').trim();
+    const geoNameOffset = nameText.indexOf(strippedGeoName);
+    const geoNameStart = geoNameOffset >= 0 ? nameRange.start + geoNameOffset : nameRange.start;
+    const geoNameEnd = geoNameStart + strippedGeoName.length;
     detections.push(
-      mapMatchToDetection(page, 'PERSON', nameText, nameRange.start, nameRange.end, 'context', 0.94),
+      mapMatchToDetection(page, 'PERSON', strippedGeoName, geoNameStart, geoNameEnd, 'context', 0.94),
     );
 
     const streetItem = belowAligned.find((item) => isLikelyStreetLine(item.text));
