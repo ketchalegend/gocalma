@@ -592,6 +592,13 @@ function hasPersonFieldContext(pageText: string, start: number, end: number): bo
   return /\b(vorname|familienname|nachname|name|patient|empf[aä]nger|recipient|kontoinhaber|account holder|mieter|tenant|nombre|apellido|prenom|nom de famille|cognome|rechnungsadresse|lieferadresse|billing address|shipping address)\b/.test(window);
 }
 
+function hasPhoneFieldContext(pageText: string, start: number, end: number): boolean {
+  const left = Math.max(0, start - 48);
+  const right = Math.min(pageText.length, end + 24);
+  const window = pageText.slice(left, right).toLowerCase();
+  return /\b(phone|tel(?:efon|éphone|efono|éfono)?|fax|handy|mobile|natel|portable|cellulare|móvil|movil|kontakt|contact)\b/.test(window);
+}
+
 function hasAddressFieldContext(pageText: string, start: number, end: number): boolean {
   const left = Math.max(0, start - 48);
   const right = Math.min(pageText.length, end + 24);
@@ -1552,6 +1559,8 @@ export class PIIDetector {
             } else {
               return false;
             }
+          } else if (detection.type === 'PHONE') {
+            if (!hasPhoneFieldContext(pageText, detection.start, detection.end)) return false;
           } else {
             return false;
           }
