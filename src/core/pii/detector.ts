@@ -1338,8 +1338,8 @@ function isLikelyIban(text: string): boolean {
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
   if (compact.length < 15 || compact.length > 34) return false;
   const country = compact.slice(0, 2);
-  const expectedLen = IBAN_LENGTHS[country];
-  if (expectedLen && compact.length !== expectedLen) return false;
+  if (!(country in IBAN_LENGTHS)) return false;
+  if (compact.length !== IBAN_LENGTHS[country]) return false;
   return true;
 }
 
