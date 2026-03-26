@@ -702,7 +702,16 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
   if (type === 'IBAN') return isLikelyIban(text);
   if (type === 'ADDRESS') return isLikelyAddressContextValue(text);
   if (type === 'PERSON') return isLikelyPersonContextValue(text);
-  if (type === 'INSURANCE_NUMBER') return text.trim().length >= 6 && /\d/.test(text);
+  if (type === 'INSURANCE_NUMBER') {
+    const t = text.trim();
+    if (t.length < 6 || !/\d/.test(t)) return false;
+    if (/\b(?:document id|via|address|adresse)\b/i.test(t)) return false;
+    return true;
+  }
+  if (type === 'AVS_NUMBER') {
+    const t = text.replace(/\s+/g, '').replace(/[.:\-]/g, '');
+    return /^756\d{10}$/.test(t);
+  }
   if (type === 'PATIENT_ID') return text.trim().length >= 4 && /\d/.test(text);
   return text.trim().length > 1;
 }
