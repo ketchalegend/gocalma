@@ -721,14 +721,19 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
   if (type === 'INSURANCE_NUMBER') {
     const t = text.trim();
     if (t.length < 6 || !/\d/.test(t)) return false;
-    if (/\b(?:document id|via|address|adresse)\b/i.test(t)) return false;
+    if (/\b(?:document id|via|address|adresse|claim|national)\b/i.test(t)) return false;
     return true;
   }
   if (type === 'AVS_NUMBER') {
     const t = text.replace(/\s+/g, '').replace(/[.:\-]/g, '');
     return /^756\d{10}$/.test(t);
   }
-  if (type === 'PATIENT_ID') return text.trim().length >= 4 && /\d/.test(text);
+  if (type === 'PATIENT_ID') {
+    const t = text.trim();
+    if (t.length < 4 || !/\d/.test(t)) return false;
+    if (/\b(?:national|ahv|avs)\b/i.test(t)) return false;
+    return true;
+  }
   return text.trim().length > 1;
 }
 
