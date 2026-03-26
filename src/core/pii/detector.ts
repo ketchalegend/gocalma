@@ -545,7 +545,23 @@ function deduplicateDetections(detections: Detection[]): Detection[] {
     if (!isDuplicate) kept.push(d);
   }
 
-  return kept.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
+  // Containment dedup: if a shorter detection's text is fully contained in a longer one
+  // on the same page+type, remove the longer (noisier) one.
+  const afterContainment: Detection[] = [];
+  for (const d of kept) {
+    const dNorm = normalizeDetectionTextForType(d.type, d.text);
+    const subsumedByOther = kept.some(
+      (k) =>
+        k !== d &&
+        k.page === d.page &&
+        k.type === d.type &&
+        dNorm.length > normalizeDetectionTextForType(k.type, k.text).length &&
+        dNorm.includes(normalizeDetectionTextForType(k.type, k.text)),
+    );
+    if (!subsumedByOther) afterContainment.push(d);
+  }
+
+  return afterContainment.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
 }
 
 export function deduplicateMergedDetections(detections: Detection[]): Detection[] {
