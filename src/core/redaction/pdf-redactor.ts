@@ -1,12 +1,38 @@
 import { PDFDocument, rgb } from 'pdf-lib';
-import type { Detection } from '../../types/domain';
+import type { Detection, RedactionMode } from '../../types/domain';
 import { assertPdfHeader } from '../pdf/guards';
+import { scrubMetadata } from './metadata-scrub';
 
-export async function applyVisualRedactions(pdfBytes: Uint8Array, approvedDetections: Detection[]): Promise<Uint8Array> {
+interface ModeStyle {
+  color: ReturnType<typeof rgb>;
+  opacity: number;
+}
+
+function getModeStyle(mode: RedactionMode): ModeStyle {
+  switch (mode) {
+    case 'redact':
+      return { color: rgb(0, 0, 0), opacity: 1.0 };
+    case 'mask':
+      return { color: rgb(0.3, 0.3, 0.3), opacity: 1.0 };
+    case 'hash':
+      return { color: rgb(0.1, 0.1, 0.4), opacity: 1.0 };
+    case 'highlight':
+      return { color: rgb(1, 1, 0), opacity: 0.3 };
+    case 'synthesize':
+      return { color: rgb(0, 0.5, 0.5), opacity: 1.0 };
+  }
+}
+
+export async function applyVisualRedactions(
+  pdfBytes: Uint8Array,
+  approvedDetections: Detection[],
+  mode: RedactionMode = 'redact',
+): Promise<Uint8Array> {
   const stableBytes = Uint8Array.from(pdfBytes);
   assertPdfHeader(stableBytes, 'Visual redaction');
   const pdfDoc = await PDFDocument.load(stableBytes);
   const pages = pdfDoc.getPages();
+  const style = getModeStyle(mode);
 
   for (const detection of approvedDetections) {
     if (detection.source === 'ocr') continue;
@@ -24,11 +50,14 @@ export async function applyVisualRedactions(pdfBytes: Uint8Array, approvedDetect
         y: Math.max(segment.y, 0),
         width: Math.max(segment.width, 12),
         height: Math.max(segment.height, 10),
-        color: rgb(0, 0, 0),
+        color: style.color,
+        opacity: style.opacity,
       });
     });
-
   }
+
+  // Always scrub metadata from redacted PDFs
+  scrubMetadata(pdfDoc);
 
   return pdfDoc.save();
 }

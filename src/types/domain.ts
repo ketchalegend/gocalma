@@ -9,11 +9,17 @@ export const PII_TYPES = [
   'INSURANCE_NUMBER',
   'PATIENT_ID',
   'AVS_NUMBER',
+  'CREDIT_CARD',
+  'IP_ADDRESS',
 ] as const;
 
 export type PiiType = (typeof PII_TYPES)[number];
 
 export type DetectionSource = 'regex' | 'ner' | 'ocr' | 'context';
+
+export type RedactionMode = 'redact' | 'mask' | 'hash' | 'highlight' | 'synthesize';
+
+export type RiskSeverity = 'clean' | 'low' | 'medium' | 'high' | 'critical';
 
 export interface BoundingBox {
   x: number;
@@ -66,7 +72,7 @@ export interface TokenMappingEntry {
 }
 
 export interface KeyFilePayload {
-  version: '1.0.0' | '1.1.0';
+  version: '1.0.0' | '1.1.0' | '1.2.0';
   algorithm: 'AES-GCM';
   iv: string;
   ciphertext: string;
@@ -76,12 +82,34 @@ export interface KeyFilePayload {
   originalPdfIv?: string;
   originalPdfCiphertext?: string;
   originalFileName?: string;
+  passwordProtected?: boolean;
+  salt?: string;
   createdAt: string;
+}
+
+export interface AuditTrail {
+  timestamp: string;
+  documentHashPrefix: string;
+  pageCount: number;
+  detectionsByType: Partial<Record<PiiType, number>>;
+  riskScore: number;
+  severity: RiskSeverity;
+  redactionMode: RedactionMode;
+  passwordProtected: boolean;
+  pagesFlattened: boolean;
+  gocalmaVersion: string;
+}
+
+export interface RedactionOptions {
+  mode: RedactionMode;
+  password?: string;
+  flattenPages?: boolean;
 }
 
 export interface RedactionResult {
   redactedPdfBlob: Blob;
   encryptedKeyBlob: Blob;
+  auditTrailBlob: Blob;
   approvedDetections: Detection[];
   metricsSnapshot: {
     detectionCount: number;

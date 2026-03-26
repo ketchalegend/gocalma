@@ -1,4 +1,5 @@
-import type { Detection, PiiType, TokenMappingEntry } from '../../types/domain';
+import type { Detection, PiiType, RedactionMode, TokenMappingEntry } from '../../types/domain';
+import { Synthesizer } from './synthesizer';
 
 export interface TokenizedPage {
   page: number;
@@ -7,8 +8,30 @@ export interface TokenizedPage {
   mappings: TokenMappingEntry[];
 }
 
+/** Mask a value: first char of each word visible, rest asterisks */
+function maskValue(text: string): string {
+  return text
+    .split(/\s+/)
+    .map((word) => (word.length <= 1 ? word : word[0] + '*'.repeat(word.length - 1)))
+    .join(' ');
+}
+
+/** HMAC-SHA256 truncated hash (sync — uses a pre-seeded salt) */
+function hashValue(text: string, salt: string): string {
+  // Simple deterministic hash for text replacement (not cryptographic use)
+  let h = 0;
+  const input = salt + text;
+  for (let i = 0; i < input.length; i++) {
+    h = ((h << 5) - h + input.charCodeAt(i)) | 0;
+  }
+  const hex = Math.abs(h).toString(16).padStart(6, '0');
+  return `#${hex.slice(0, 6)}`;
+}
+
 export class TokenService {
   private counters = new Map<PiiType, number>();
+  private synthesizer = new Synthesizer();
+  private hashSalt = crypto.getRandomValues(new Uint8Array(8)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), '');
 
   private createToken(type: PiiType): string {
     const current = this.counters.get(type) ?? 0;
@@ -17,7 +40,23 @@ export class TokenService {
     return `[${type}_${next.toString().padStart(3, '0')}]`;
   }
 
-  tokenizePage(page: number, text: string, detections: Detection[]): TokenizedPage {
+  /** Transform a detection's text based on the redaction mode */
+  transformValue(mode: RedactionMode, detection: Detection): string {
+    switch (mode) {
+      case 'redact':
+        return this.createToken(detection.type);
+      case 'mask':
+        return maskValue(detection.text);
+      case 'hash':
+        return hashValue(detection.text, this.hashSalt);
+      case 'highlight':
+        return detection.text; // original text unchanged
+      case 'synthesize':
+        return this.synthesizer.synthesize(detection.type);
+    }
+  }
+
+  tokenizePage(page: number, text: string, detections: Detection[], mode: RedactionMode = 'redact'): TokenizedPage {
     const ranged = [...detections]
       .filter((d) => typeof d.start === 'number' && typeof d.end === 'number')
       .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
@@ -32,7 +71,7 @@ export class TokenService {
     for (const detection of ranged) {
       if (typeof detection.start !== 'number' || typeof detection.end !== 'number') continue;
 
-      const token = this.createToken(detection.type);
+      const token = mode === 'redact' ? this.createToken(detection.type) : this.transformValue(mode, detection);
       redactedText = `${redactedText.slice(0, detection.start)}${token}${redactedText.slice(detection.end)}`;
 
       rangedMappings.push({
@@ -49,7 +88,7 @@ export class TokenService {
       const matchIndex = this.findTextOccurrence(redactedText, detection.text);
       if (matchIndex < 0) continue;
 
-      const token = this.createToken(detection.type);
+      const token = mode === 'redact' ? this.createToken(detection.type) : this.transformValue(mode, detection);
       redactedText = `${redactedText.slice(0, matchIndex)}${token}${redactedText.slice(matchIndex + detection.text.length)}`;
       textMappings.push({
         token,

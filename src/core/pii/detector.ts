@@ -1414,8 +1414,23 @@ export class PIIDetector {
           let match: RegExpExecArray | null = regex.exec(page.text);
 
           while (match) {
+            let confidence = regexRule.baseConfidence ?? 1;
+            if (regexRule.validate) {
+              const validated = regexRule.validate(match[0]);
+              if (validated === null) {
+                // Validation returned null — skip this match (e.g. Swiss postal code without known city)
+                if (regexRule.baseConfidence !== undefined) {
+                  // Keep with base confidence if baseConfidence is set
+                } else {
+                  match = regex.exec(page.text);
+                  continue;
+                }
+              } else {
+                confidence = validated;
+              }
+            }
             pageDetections.push(
-              mapMatchToDetection(page, regexRule.type, match[0], match.index, match.index + match[0].length, 'regex', 1),
+              mapMatchToDetection(page, regexRule.type, match[0], match.index, match.index + match[0].length, 'regex', confidence),
             );
             match = regex.exec(page.text);
           }
@@ -1481,6 +1496,32 @@ export class PIIDetector {
       }
 
       allDetections.push(...pageDetections);
+    }
+
+    // Name propagation: confirmed PERSON names are searched across ALL pages
+    const confirmedNames = new Set<string>();
+    for (const d of allDetections) {
+      if (d.type === 'PERSON' && d.confidence >= 0.85 && d.text.trim().length > 3) {
+        confirmedNames.add(d.text.trim());
+      }
+    }
+    for (const name of confirmedNames) {
+      for (const page of pdf.pages) {
+        const existsOnPage = allDetections.some(
+          (d) => d.page === page.page && d.type === 'PERSON' && d.text.trim() === name,
+        );
+        if (existsOnPage) continue;
+
+        let searchFrom = 0;
+        while (true) {
+          const idx = page.text.indexOf(name, searchFrom);
+          if (idx < 0) break;
+          allDetections.push(
+            mapMatchToDetection(page, 'PERSON', name, idx, idx + name.length, 'context', 0.82),
+          );
+          searchFrom = idx + name.length;
+        }
+      }
     }
 
     const filtered = deduplicateDetections(allDetections).filter((detection) => {
