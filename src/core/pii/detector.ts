@@ -1173,6 +1173,9 @@ function isLikelyPhone(text: string): boolean {
   const normalized = compact.replace(/[()-]/g, '');
   if (!(normalized.startsWith('+') || normalized.startsWith('0'))) return false;
 
+  // Reject strings containing decimal amounts (e.g. "180.00", "48.50").
+  if (/\d+\.\d{2}\b/.test(text.trim())) return false;
+
   // Reject common date-like values that were split oddly by PDF extraction.
   if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(text.trim())) return false;
   if (/^\d{1,2}[./-]\d{4}(?:[./-]\d{1,2}[./-]\d{4})+$/.test(text.trim())) return false;
