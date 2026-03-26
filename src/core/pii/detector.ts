@@ -1572,7 +1572,7 @@ export class PIIDetector {
       if (detection.type === 'ID_NUMBER') {
         if (!isLikelyIdNumber(detection.text)) return false;
       }
-      if (detection.type === 'DATE_OF_BIRTH' && detection.source === 'ner') {
+      if (detection.type === 'DATE_OF_BIRTH') {
         if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
         if (!hasDobContext(pdf.pages[detection.page - 1]?.text ?? '', detection.start, detection.end)) return false;
       }
