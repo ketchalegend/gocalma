@@ -421,6 +421,42 @@ const CONTEXT_RULES: ContextRule[] = [
       /\b(versicherung(?:snummer)?|insurance number|policy no\.?|n[uú]mero de seguro|num[eé]ro d[' ]assurance|numero di assicurazione)\b\s*[:-]?\s*([A-Z]{1,4}-[A-Z]{2}-\d{3}-\d{3}-\d{3}|[A-Z]{1,4}-?\d{6,})/giu,
     valueGroup: 2,
   },
+  // German SV-Nummer (Sozialversicherungsnummer): 12 chars, e.g. "11281194K094"
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(sv-?nummer|sozialversicherungsnummer|social security number)\b\s*[:-]?\s*(\d{2}\s?\d{6}\s?[A-Z]\s?\d{3})/giu,
+    valueGroup: 2,
+  },
+  // German Steuer-ID (11-digit tax identification number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(steuer-?id|steueridentifikationsnummer|steuerliche identifikationsnummer|tax id|tin)\b\s*[:-]?\s*(\d{10,11})/giu,
+    valueGroup: 2,
+  },
+  // German Personal-Nr. / Personalnummer (employee number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(personal-?nr\.?|personalnummer|employee id|mitarbeiternummer)\b\s*[:-]?\s*(\d{3,10})/giu,
+    valueGroup: 2,
+  },
+  // German Kundennummer (customer number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(kundennummer|kunden-?nr\.?|customer(?:\s*-?\s*(?:no|nr|number)))\b\s*[:-]?\s*(\d{4,15})/giu,
+    valueGroup: 2,
+  },
+  // Bank/Konto + IBAN pattern (German payslips: "Bank Deutsche Bank ... Konto DE56 2007...")
+  {
+    type: 'IBAN',
+    pattern: /\b(konto|bank\s*konto|kontoverbindung|bankverbindung)\b\s*[:-]?\s*([A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30})/giu,
+    valueGroup: 2,
+  },
+  // Krankenkasse (health insurance provider name)
+  {
+    type: 'INSURANCE_NUMBER',
+    pattern: /\b(krankenkasse|krankenversicherung|health insurance)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}\s/.&-]{4,60}?)(?=\s+(?:die|kk|beitrag|\d)|\s*$)/giu,
+    valueGroup: 2,
+  },
 ];
 
 const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
@@ -431,10 +467,16 @@ const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
   { type: 'ADDRESS', labels: ['geburtsort', 'placeofbirth', 'lugardenacimiento', 'lieudenaissance', 'luogodinascita', 'address', 'adresse', 'billingaddress', 'shippingaddress', 'deliveryaddress', 'rechnungsadresse', 'lieferadresse'] },
   { type: 'PHONE', labels: ['telefon', 'phone', 'tel', 'telefono', 'telephone', 'hotline', 'fax'] },
   { type: 'EMAIL', labels: ['email', 'correo', 'correoelectronico', 'courriel', 'postaelettronica'] },
-  { type: 'IBAN', labels: ['iban'] },
+  { type: 'IBAN', labels: ['iban', 'konto', 'kontoverbindung', 'bankverbindung'] },
   { type: 'PATIENT_ID', labels: ['patientid', 'patientenid', 'idpaciente'] },
   { type: 'AVS_NUMBER', labels: ['ahv', 'avs', 'ahvno', 'avsno', 'ahvnummer', 'avsnummer'] },
   { type: 'INSURANCE_NUMBER', labels: ['insurancenumber', 'policyno', 'versicherungsnummer', 'policennummer', 'numerodeseguro', 'numerodassurance', 'numerodassicurazione'] },
+  // German payroll-specific labels
+  { type: 'ID_NUMBER', labels: ['svnummer', 'sozialversicherungsnummer', 'socialsecuritynumber', 'rentenversicherungsnummer'] },
+  { type: 'ID_NUMBER', labels: ['steuerid', 'steueridentifikationsnummer', 'taxid', 'tin'] },
+  { type: 'ID_NUMBER', labels: ['personalnr', 'personalnummer', 'employeeid', 'mitarbeiternummer', 'persnr'] },
+  { type: 'ID_NUMBER', labels: ['kundennummer', 'kundennr', 'customernumber', 'customerid'] },
+  { type: 'ID_NUMBER', labels: ['rechnungsnummer', 'rechnungsnr', 'invoicenumber', 'invoiceno'] },
 ];
 
 function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number): Detection {
@@ -751,6 +793,16 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
         !/\d{1,2}\.\s?(?:januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december)/i.test(t)) {
       return false;
     }
+    return true;
+  }
+  if (type === 'ID_NUMBER') {
+    const t = text.trim();
+    // Must contain at least one digit and be at least 4 chars
+    if (t.length < 4 || !/\d/.test(t)) return false;
+    // Reject pure words (no digits = not an ID)
+    if (/^[A-Za-zÀ-ÿ\s]+$/.test(t)) return false;
+    // Reject monetary amounts
+    if (/^[€$£CHF\s]*[\d.,\s]+$/.test(t) && /[.,]\d{2}$/.test(t)) return false;
     return true;
   }
   if (type === 'PATIENT_ID') {
