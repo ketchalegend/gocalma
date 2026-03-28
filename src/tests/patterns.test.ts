@@ -27,6 +27,38 @@ describe('PII Patterns', () => {
     it('does not match invalid IBANs', () => {
       expect('INVALID'.match(pattern)).toBeFalsy();
     });
+
+    describe('IBAN MOD-97 validation', () => {
+      it('accepts valid Swiss IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('CH93 0076 2011 6238 5295 7')).toBe(true);
+      });
+
+      it('accepts valid German IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('DE89 3704 0044 0532 0130 00')).toBe(true);
+      });
+
+      it('accepts valid French IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('FR76 3000 6000 0112 3456 7890 189')).toBe(true);
+      });
+
+      it('rejects IBAN with invalid checksum', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('CH00 0076 2011 6238 5295 7')).toBe(false);
+      });
+
+      it('rejects IBAN with wrong length for country', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('CH93 0076 2011 6238 529')).toBe(false);
+      });
+
+      it('rejects IBAN with unknown country code', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('XX12 3456 7890 1234 5678')).toBe(false);
+      });
+    });
   });
 
   describe('PHONE', () => {

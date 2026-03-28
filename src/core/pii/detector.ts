@@ -1354,14 +1354,31 @@ const IBAN_LENGTHS: Record<string, number> = {
   SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
 };
 
-function isLikelyIban(text: string): boolean {
+export function isLikelyIban(text: string): boolean {
   const compact = text.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
   if (compact.length < 15 || compact.length > 34) return false;
   const country = compact.slice(0, 2);
   if (!(country in IBAN_LENGTHS)) return false;
   if (compact.length !== IBAN_LENGTHS[country]) return false;
-  return true;
+
+  // MOD-97 checksum validation (ISO 13616)
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let digits = '';
+  for (const ch of rearranged) {
+    const code = ch.charCodeAt(0);
+    if (code >= 65 && code <= 90) {
+      digits += (code - 55).toString();
+    } else {
+      digits += ch;
+    }
+  }
+  let remainder = 0;
+  for (let i = 0; i < digits.length; i += 7) {
+    const chunk = remainder.toString() + digits.slice(i, i + 7);
+    remainder = parseInt(chunk, 10) % 97;
+  }
+  return remainder === 1;
 }
 
 export class PIIDetector {
