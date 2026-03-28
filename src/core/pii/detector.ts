@@ -1,6 +1,7 @@
 import { env, pipeline } from '@xenova/transformers';
 import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType } from '../../types/domain';
 import { REGEX_PATTERNS } from './patterns';
+import { safeExec } from './safe-regex';
 
 interface NERToken {
   entity: string;
@@ -515,7 +516,7 @@ function overlapsOrSameEntity(a: Detection, b: Detection): boolean {
   return true;
 }
 
-function deduplicateDetections(detections: Detection[]): Detection[] {
+function deduplicateDetections(detections: Detection[], skipContainment = false): Detection[] {
   const byKey = new Map<string, Detection>();
 
   detections.forEach((detection) => {
@@ -543,6 +544,10 @@ function deduplicateDetections(detections: Detection[]): Detection[] {
         overlapsOrSameEntity(k, d),
     );
     if (!isDuplicate) kept.push(d);
+  }
+
+  if (skipContainment) {
+    return kept.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
   }
 
   // Containment dedup: if a shorter detection's text is fully contained in a longer one
@@ -1295,7 +1300,7 @@ function isLikelyPersonContextValue(text: string): boolean {
 
   // Require at least one reasonably long word to avoid matching short non-person tokens.
   if (parts.filter((part) => part.length >= 4).length < 1) return false;
-  if (normalized.length < 6) return false;
+  if (normalized.length < 4) return false;
 
   return parts.every((part) => /^[A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ.'’-]{1,30}$/u.test(part));
 }
@@ -1328,7 +1333,7 @@ function hasDobContext(pageText: string, start: number, end: number): boolean {
   const left = Math.max(0, start - 48);
   const right = Math.min(pageText.length, end + 48);
   const window = pageText.slice(left, right).toLowerCase();
-  return /(geburtsdatum|date of birth|dob|fecha de nacimiento|date de naissance|data di nascita)/.test(window);
+  return /(geburtsdatum|date of birth|dob|born\b|fecha de nacimiento|date de naissance|data di nascita|nato|nata|né(?:e)?\s)/.test(window);
 }
 
 function isLikelyIdNumber(text: string): boolean {
@@ -1497,20 +1502,16 @@ export class PIIDetector {
 
         for (const regexRule of REGEX_PATTERNS) {
           const regex = new RegExp(regexRule.pattern.source, regexRule.pattern.flags);
-          let match: RegExpExecArray | null = regex.exec(page.text);
+          const matches = safeExec(regex, page.text);
 
-          while (match) {
+          for (const match of matches) {
             let confidence = regexRule.baseConfidence ?? 1;
             if (regexRule.validate) {
               const validated = regexRule.validate(match[0]);
               if (validated === null) {
-                // Validation returned null — skip this match (e.g. Swiss postal code without known city)
-                if (regexRule.baseConfidence !== undefined) {
-                  // Keep with base confidence if baseConfidence is set
-                } else {
-                  match = regex.exec(page.text);
-                  continue;
-                }
+                continue;
+              } else if (validated === -1) {
+                // -1 means keep with base confidence (no adjustment)
               } else {
                 confidence = validated;
               }
@@ -1518,7 +1519,6 @@ export class PIIDetector {
             pageDetections.push(
               mapMatchToDetection(page, regexRule.type, match[0], match.index, match.index + match[0].length, 'regex', confidence),
             );
-            match = regex.exec(page.text);
           }
         }
       }
@@ -1640,6 +1640,7 @@ export class PIIDetector {
             }
           } else if (detection.type === 'PHONE') {
             if (!hasPhoneFieldContext(pageText, detection.start, detection.end)) return false;
+            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return false;
           } else {
             return false;
           }
@@ -1717,6 +1718,6 @@ export class PIIDetector {
       expanded.push(...expandToLineDetections(page, pageBase));
     }
 
-    return deduplicateDetections([...resolved, ...expanded]);
+    return deduplicateDetections([...resolved, ...expanded], true);
   }
 }
