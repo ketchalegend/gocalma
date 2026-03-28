@@ -1593,7 +1593,12 @@ export class PIIDetector {
             if (regexRule.validate) {
               const validated = regexRule.validate(match[0]);
               if (validated === null) {
-                continue;
+                // null means "not validated" — keep at base confidence if set, skip otherwise
+                if (regexRule.baseConfidence !== undefined) {
+                  // Keep with base confidence
+                } else {
+                  continue;
+                }
               } else if (validated === -1) {
                 // -1 means keep with base confidence (no adjustment)
               } else {
