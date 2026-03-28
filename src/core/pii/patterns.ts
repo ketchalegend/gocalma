@@ -124,19 +124,18 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'DATE_OF_BIRTH',
     pattern: /\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b/g,
-    baseConfidence: 0.50,
     validate: (match: string) => {
       // Extract year and reject implausible birth dates
       const parts = match.split(/[./-]/);
       const yearStr = parts.find(p => p.length === 4);
-      if (!yearStr) return -1;
+      if (!yearStr) return 0.50;
       const year = parseInt(yearStr, 10);
       const currentYear = new Date().getFullYear();
       // Reject future years and years too recent to be a birth date (< 5 years old)
       if (year > currentYear - 5) return null;
       // Reject years before 1900
       if (year < 1900) return null;
-      return -1; // keep at base confidence
+      return 0.50; // plausible birth date year
     },
   },
   // German written dates: 14. Juli 1991, 3. März 2024
