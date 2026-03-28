@@ -103,6 +103,13 @@ const BUSINESS_CONTEXT_HINTS = [
 const NON_PII_PERSON_TOKENS = new Set([
   'absicherungen',
   'abgelehnte',
+  'rechnungsnummer',
+  'kundennummer',
+  'kontonummer',
+  'bestellnummer',
+  'auftragsnummer',
+  'mandatsreferenz',
+  'vertragsnummer',
   'anhang',
   'anspruch',
   'charges',

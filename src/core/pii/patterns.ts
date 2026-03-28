@@ -103,8 +103,8 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'CREDIT_CARD',
     pattern: /\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))[\s.-]?\d{4}[\s.-]?\d{4}[\s.-]?\d{1,4}\b/g,
-    baseConfidence: 0.80,
     validate: (match: string) => {
+      // Only accept credit cards that pass Luhn checksum
       return luhnCheck(match) ? 0.95 : null;
     },
   },
