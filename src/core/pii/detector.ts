@@ -1383,6 +1383,21 @@ export function isLikelyIban(text: string): boolean {
   return remainder === 1;
 }
 
+/**
+ * Remove detections whose text matches any allow-list term (case-insensitive exact match).
+ */
+export function filterByAllowList(
+  detections: Detection[],
+  allowList: string[] | undefined,
+): Detection[] {
+  if (!allowList || allowList.length === 0) return detections;
+  const normalized = allowList.map(term => term.toLowerCase().trim());
+  return detections.filter(d => {
+    const detText = d.text.toLowerCase().trim();
+    return !normalized.some(term => detText === term);
+  });
+}
+
 export class PIIDetector {
   private model: ((text: string) => Promise<NERToken[]>) | null = null;
   private lastNerError: string | null = null;
@@ -1728,7 +1743,7 @@ export class PIIDetector {
     const resolved = resolvePersonOverAddress(baseFiltered);
 
     if (!aggressiveLineMode) {
-      return deduplicateDetections(resolved);
+      return filterByAllowList(deduplicateDetections(resolved), options.allowList);
     }
 
     const expanded: Detection[] = [];
@@ -1737,6 +1752,6 @@ export class PIIDetector {
       expanded.push(...expandToLineDetections(page, pageBase));
     }
 
-    return deduplicateDetections([...resolved, ...expanded], true);
+    return filterByAllowList(deduplicateDetections([...resolved, ...expanded], true), options.allowList);
   }
 }
