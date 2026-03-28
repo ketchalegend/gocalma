@@ -427,7 +427,7 @@ const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
   { type: 'IBAN', labels: ['iban'] },
   { type: 'PATIENT_ID', labels: ['patientid', 'patientenid', 'idpaciente'] },
   { type: 'AVS_NUMBER', labels: ['ahv', 'avs', 'ahvno', 'avsno', 'ahvnummer', 'avsnummer'] },
-  { type: 'INSURANCE_NUMBER', labels: ['insurance', 'insurancenumber', 'policyno', 'versicherung', 'versicherungsnummer', 'numerodeseguro', 'numerodassurance'] },
+  { type: 'INSURANCE_NUMBER', labels: ['insurancenumber', 'policyno', 'versicherungsnummer', 'policennummer', 'numerodeseguro', 'numerodassurance', 'numerodassicurazione'] },
 ];
 
 function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number): Detection {
@@ -729,11 +729,22 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
     const t = text.trim();
     if (t.length < 6 || !/\d/.test(t)) return false;
     if (/\b(?:document id|via|address|adresse|claim|national)\b/i.test(t)) return false;
+    // Reject monetary amounts (e.g., "4.897,30" or "1,234.56" or "€1234")
+    if (/^[€$£CHF\s]*[\d.,\s]+$/.test(t) && /[.,]\d{2}$/.test(t)) return false;
     return true;
   }
   if (type === 'AVS_NUMBER') {
     const t = text.replace(/\s+/g, '').replace(/[.:\-]/g, '');
     return /^756\d{10}$/.test(t);
+  }
+  if (type === 'DATE_OF_BIRTH') {
+    const t = text.trim();
+    // Must look like a date: DD.MM.YYYY, DD/MM/YYYY, YYYY-MM-DD, or written month
+    if (!/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(t) && !/\d{4}-\d{2}-\d{2}/.test(t) &&
+        !/\d{1,2}\.\s?(?:januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december)/i.test(t)) {
+      return false;
+    }
+    return true;
   }
   if (type === 'PATIENT_ID') {
     const t = text.trim();
