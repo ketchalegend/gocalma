@@ -1356,15 +1356,11 @@ const IBAN_LENGTHS: Record<string, number> = {
   SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
 };
 
-export function isLikelyIban(text: string): boolean {
-  const compact = text.replace(/\s+/g, '').toUpperCase();
-  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
-  if (compact.length < 15 || compact.length > 34) return false;
-  const country = compact.slice(0, 2);
-  if (!(country in IBAN_LENGTHS)) return false;
-  if (compact.length !== IBAN_LENGTHS[country]) return false;
-
-  // MOD-97 checksum validation (ISO 13616)
+/**
+ * MOD-97 checksum validation for IBAN (ISO 13616).
+ * Returns true if the checksum is valid.
+ */
+export function validateIbanMod97(compact: string): boolean {
   const rearranged = compact.slice(4) + compact.slice(0, 4);
   let digits = '';
   for (const ch of rearranged) {
@@ -1381,6 +1377,18 @@ export function isLikelyIban(text: string): boolean {
     remainder = parseInt(chunk, 10) % 97;
   }
   return remainder === 1;
+}
+
+export function isLikelyIban(text: string): boolean {
+  const compact = text.replace(/\s+/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
+  if (compact.length < 15 || compact.length > 34) return false;
+  const country = compact.slice(0, 2);
+  if (!(country in IBAN_LENGTHS)) return false;
+  if (compact.length !== IBAN_LENGTHS[country]) return false;
+  // Format and length are valid — accept it.
+  // MOD-97 checksum is checked separately for confidence scoring.
+  return true;
 }
 
 /**

@@ -28,7 +28,7 @@ describe('PII Patterns', () => {
       expect('INVALID'.match(pattern)).toBeFalsy();
     });
 
-    describe('IBAN MOD-97 validation', () => {
+    describe('IBAN validation', () => {
       it('accepts valid Swiss IBAN', async () => {
         const { isLikelyIban } = await import('../core/pii/detector');
         expect(isLikelyIban('CH93 0076 2011 6238 5295 7')).toBe(true);
@@ -44,9 +44,17 @@ describe('PII Patterns', () => {
         expect(isLikelyIban('FR76 3000 6000 0112 3456 7890 189')).toBe(true);
       });
 
-      it('rejects IBAN with invalid checksum', async () => {
+      it('accepts IBAN with valid format but invalid checksum (synthetic data)', async () => {
         const { isLikelyIban } = await import('../core/pii/detector');
-        expect(isLikelyIban('CH00 0076 2011 6238 5295 7')).toBe(false);
+        // Format and length are correct for CH — accepted at lower confidence
+        expect(isLikelyIban('CH44 3199 9123 0000 5512 8')).toBe(true);
+      });
+
+      it('MOD-97 validates real IBANs', async () => {
+        const { validateIbanMod97 } = await import('../core/pii/detector');
+        expect(validateIbanMod97('CH9300762011623852957')).toBe(true);
+        expect(validateIbanMod97('DE89370400440532013000')).toBe(true);
+        expect(validateIbanMod97('CH4431999123000055128')).toBe(false);
       });
 
       it('rejects IBAN with wrong length for country', async () => {

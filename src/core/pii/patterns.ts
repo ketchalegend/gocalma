@@ -43,14 +43,34 @@ const SWISS_CITIES = new Set([
 
 export const REGEX_PATTERNS: RegexPattern[] = [
   { type: 'EMAIL', pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
-  { type: 'IBAN', pattern: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/g },
+  {
+    type: 'IBAN',
+    pattern: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/g,
+    baseConfidence: 0.80,
+    validate: (match: string) => {
+      // Inline MOD-97: boost confidence if checksum passes, keep at base if not
+      const compact = match.replace(/\s+/g, '').toUpperCase();
+      const rearranged = compact.slice(4) + compact.slice(0, 4);
+      let digits = '';
+      for (const ch of rearranged) {
+        const code = ch.charCodeAt(0);
+        digits += (code >= 65 && code <= 90) ? (code - 55).toString() : ch;
+      }
+      let remainder = 0;
+      for (let i = 0; i < digits.length; i += 7) {
+        const chunk = remainder.toString() + digits.slice(i, i + 7);
+        remainder = parseInt(chunk, 10) % 97;
+      }
+      return remainder === 1 ? 0.95 : -1; // -1 = keep at base confidence
+    },
+  },
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+\d{1,3}|00\d{1,3}|0\d{1,4})[\s()./-]*\d(?:[\d\s()./-]{6,}\d)(?!\w)/g,
     baseConfidence: 0.75,
     validate: (match: string) => {
       if (/^\+\d{1,3}/.test(match.trim())) return 0.90;
-      return null;
+      return -1; // keep at base confidence
     },
   },
   { type: 'AVS_NUMBER', pattern: /\b756[.\s]\d{4}[.\s]\d{4}[.\s]\d{2}\b/g },
