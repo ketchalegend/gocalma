@@ -53,3 +53,58 @@ describe('Allow list filtering', () => {
     expect(filtered).toHaveLength(0);
   });
 });
+
+describe('Deny list detection', () => {
+  it('creates detections for deny list terms found in text', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Patient Martin Müller was admitted on Monday. Martin Müller signed the form.',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'Martin Müller', type: 'PERSON' as const }];
+    const detections = detectDenyListTerms(page, denyList);
+
+    expect(detections).toHaveLength(2);
+    expect(detections[0].type).toBe('PERSON');
+    expect(detections[0].text).toBe('Martin Müller');
+    expect(detections[0].source).toBe('context');
+    expect(detections[0].confidence).toBe(0.95);
+    expect(detections[1].text).toBe('Martin Müller');
+  });
+
+  it('uses ID_NUMBER as default type when type is not specified', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Reference: ABC-12345',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'ABC-12345' }];
+    const detections = detectDenyListTerms(page, denyList);
+
+    expect(detections).toHaveLength(1);
+    expect(detections[0].type).toBe('ID_NUMBER');
+  });
+
+  it('returns empty array when deny list is empty', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1, width: 612, height: 792, text: 'some text', items: [], spans: [],
+    };
+
+    expect(detectDenyListTerms(page, [])).toHaveLength(0);
+    expect(detectDenyListTerms(page, undefined)).toHaveLength(0);
+  });
+});

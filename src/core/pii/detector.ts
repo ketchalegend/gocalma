@@ -1398,6 +1398,44 @@ export function filterByAllowList(
   });
 }
 
+/**
+ * Create detections for every occurrence of deny-list terms in a page's text.
+ * Case-insensitive matching. Each match becomes a high-confidence detection.
+ */
+export function detectDenyListTerms(
+  page: ExtractedPage,
+  denyList: DenyListEntry[] | undefined,
+): Detection[] {
+  if (!denyList || denyList.length === 0) return [];
+
+  const detections: Detection[] = [];
+  for (const entry of denyList) {
+    const termLower = entry.term.toLowerCase();
+    const textLower = page.text.toLowerCase();
+    let searchFrom = 0;
+
+    while (true) {
+      const idx = textLower.indexOf(termLower, searchFrom);
+      if (idx < 0) break;
+      const matchedText = page.text.slice(idx, idx + entry.term.length);
+      detections.push(
+        mapMatchToDetection(
+          page,
+          entry.type ?? 'ID_NUMBER',
+          matchedText,
+          idx,
+          idx + entry.term.length,
+          'context',
+          0.95,
+        ),
+      );
+      searchFrom = idx + entry.term.length;
+    }
+  }
+
+  return detections;
+}
+
 export class PIIDetector {
   private model: ((text: string) => Promise<NERToken[]>) | null = null;
   private lastNerError: string | null = null;
@@ -1525,6 +1563,10 @@ export class PIIDetector {
 
     for (const page of pdf.pages) {
       const pageDetections: Detection[] = [];
+      // Deny list terms — always detected regardless of other settings
+      if (options.denyList && options.denyList.length > 0) {
+        pageDetections.push(...detectDenyListTerms(page, options.denyList));
+      }
       if (useRegex) {
         pageDetections.push(...detectWithContext(page));
         pageDetections.push(...detectWithLayoutContext(page));
