@@ -1,5 +1,5 @@
 import { env, pipeline } from '@xenova/transformers';
-import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType } from '../../types/domain';
+import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType, DenyListEntry } from '../../types/domain';
 import { REGEX_PATTERNS } from './patterns';
 import { safeExec } from './safe-regex';
 
@@ -242,6 +242,8 @@ export interface DetectionOptions {
   aggressiveLineMode?: boolean;
   nerModel?: 'multilingual-hrl';
   useLocalNerService?: boolean;
+  allowList?: string[];
+  denyList?: DenyListEntry[];
 }
 
 let detectorId = 0;

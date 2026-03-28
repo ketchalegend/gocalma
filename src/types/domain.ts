@@ -106,6 +106,11 @@ export interface RedactionOptions {
   flattenPages?: boolean;
 }
 
+export interface DenyListEntry {
+  term: string;
+  type?: PiiType;
+}
+
 export interface RedactionResult {
   redactedPdfBlob: Blob;
   encryptedKeyBlob: Blob;
