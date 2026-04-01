@@ -9,6 +9,7 @@ import { restoreRedactedText } from '../core/redaction/unredact';
 import { OCR_ENABLED } from '../core/ocr/feature-flag';
 import { detectOcrDetections } from '../core/ocr/ocr-detector';
 import { useFilesProcessed } from './FilesProcessedContext';
+import { computePrivacyScore } from '../core/redaction/risk-score';
 
 const detector = new PIIDetector();
 
@@ -211,6 +212,8 @@ export function RedactionTool() {
   const [warning, setWarning] = useState<string>('');
   const [processingStep, setProcessingStep] = useState<string>('Extracting text from PDF...');
   const [searchFilter, setSearchFilter] = useState<string>('');
+  const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
+  const privacyScore = useMemo(() => computePrivacyScore(detections), [detections]);
   const [enableNer, setEnableNer] = useState<boolean>(true);
   const [aggressiveLineMode, setAggressiveLineMode] = useState<boolean>(false);
   const [nerModel, setNerModel] = useState<'multilingual-hrl'>('multilingual-hrl');
@@ -514,6 +517,60 @@ export function RedactionTool() {
 
                {stage === 'review' && (
                  <>
+                   {detections.length > 0 && (
+                     <div className="privacy-score-badge" style={{
+                       display: 'flex', alignItems: 'center', gap: '0.75rem',
+                       padding: '0.75rem 1rem', marginBottom: '1rem',
+                       borderRadius: '8px', cursor: 'pointer',
+                       background: privacyScore.level === 'clean' ? '#e8f5e9' :
+                         privacyScore.level === 'low' ? '#e3f2fd' :
+                         privacyScore.level === 'medium' ? '#fff3e0' :
+                         privacyScore.level === 'high' ? '#fbe9e7' : '#ffebee',
+                       border: `1px solid ${
+                         privacyScore.level === 'clean' ? '#a5d6a7' :
+                         privacyScore.level === 'low' ? '#90caf9' :
+                         privacyScore.level === 'medium' ? '#ffcc80' :
+                         privacyScore.level === 'high' ? '#ef9a9a' : '#e57373'
+                       }`,
+                     }} onClick={() => setShowScoreBreakdown(v => !v)}>
+                       <span style={{
+                         fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+                         color: privacyScore.level === 'clean' ? '#2e7d32' :
+                           privacyScore.level === 'low' ? '#1565c0' :
+                           privacyScore.level === 'medium' ? '#e65100' :
+                           privacyScore.level === 'high' ? '#c62828' : '#b71c1c',
+                       }}>{privacyScore.score}</span>
+                       <div style={{ flex: 1 }}>
+                         <div style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.05em' }}>
+                           Privacy Risk: {privacyScore.level}
+                         </div>
+                         <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '2px' }}>
+                           {detections.length} PII candidates detected. Click to {showScoreBreakdown ? 'hide' : 'show'} breakdown.
+                         </div>
+                       </div>
+                     </div>
+                   )}
+                   {showScoreBreakdown && detections.length > 0 && (
+                     <div style={{
+                       padding: '0.5rem 1rem', marginBottom: '1rem',
+                       background: '#f5f5f5', borderRadius: '6px', fontSize: '0.85rem',
+                     }}>
+                       <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Detection breakdown</div>
+                       {Object.entries(privacyScore.breakdown.byType)
+                         .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
+                         .map(([type, count]) => (
+                           <div key={type} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0' }}>
+                             <span>{type.replace(/_/g, ' ')}</span>
+                             <span style={{ fontWeight: 600 }}>{count}</span>
+                           </div>
+                         ))}
+                       <div style={{ marginTop: '0.5rem', borderTop: '1px solid #ddd', paddingTop: '0.25rem', color: '#888' }}>
+                         Confidence: {privacyScore.breakdown.byConfidence.high} high,{' '}
+                         {privacyScore.breakdown.byConfidence.medium} medium,{' '}
+                         {privacyScore.breakdown.byConfidence.low} low
+                       </div>
+                     </div>
+                   )}
                    <div className="review-header">
                      <div>
                        <h3>Review detections</h3>
