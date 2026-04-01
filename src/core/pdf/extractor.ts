@@ -1,6 +1,24 @@
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { ExtractedPage, ExtractedPdf, PageCharSpan, PageTextItem } from '../../types/domain';
 
+// Polyfill: ReadableStream async iteration (Symbol.asyncIterator) is not available
+// in all browsers. pdfjs-dist v5.x uses `for await...of` on ReadableStream internally,
+// which fails without this polyfill.
+if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {
+  ReadableStream.prototype[Symbol.asyncIterator] = async function* () {
+    const reader = this.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        yield value;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  };
+}
+
 let workerConfigured = false;
 
 async function ensureWorkerConfigured() {
