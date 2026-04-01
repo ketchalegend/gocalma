@@ -125,6 +125,14 @@ export interface PrivacyScore {
   };
 }
 
+export interface RedactionProfile {
+  id: string;
+  name: string;
+  description: string;
+  enabledTypes: PiiType[];
+  defaultMode: RedactionMode;
+}
+
 export interface RedactionOptions {
   mode: RedactionMode;
   password?: string;

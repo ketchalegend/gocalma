@@ -10,6 +10,7 @@ import { OCR_ENABLED } from '../core/ocr/feature-flag';
 import { detectOcrDetections } from '../core/ocr/ocr-detector';
 import { useFilesProcessed } from './FilesProcessedContext';
 import { computePrivacyScore } from '../core/redaction/risk-score';
+import { BUILTIN_PROFILES } from '../core/profiles/presets';
 
 const detector = new PIIDetector();
 
@@ -218,6 +219,7 @@ export function RedactionTool() {
   const [aggressiveLineMode, setAggressiveLineMode] = useState<boolean>(false);
   const [nerModel, setNerModel] = useState<'multilingual-hrl'>('multilingual-hrl');
   const [restorePayload, setRestorePayload] = useState<KeyFilePayload | null>(null);
+  const [activeProfile, setActiveProfile] = useState('full-scan');
 
   const selectedDetections = useMemo(
     () => detections.filter((detection) => selected.has(detection.id)),
@@ -517,6 +519,30 @@ export function RedactionTool() {
 
                {stage === 'review' && (
                  <>
+                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                     <label htmlFor="profile-select" style={{ fontWeight: 600, fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+                       Compliance profile
+                     </label>
+                     <select
+                       id="profile-select"
+                       value={activeProfile}
+                       onChange={(e) => {
+                         setActiveProfile(e.target.value);
+                         const profile = BUILTIN_PROFILES.find(p => p.id === e.target.value);
+                         if (profile && profile.enabledTypes.length > 0) {
+                           const enabledSet = new Set(profile.enabledTypes);
+                           setSelected(new Set(detections.filter(d => enabledSet.has(d.type)).map(d => d.id)));
+                         } else {
+                           setSelected(new Set(detections.map(d => d.id)));
+                         }
+                       }}
+                       style={{ flex: 1, padding: '0.5rem', borderRadius: '6px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.85rem' }}
+                     >
+                       {BUILTIN_PROFILES.map(p => (
+                         <option key={p.id} value={p.id}>{p.name} — {p.description}</option>
+                       ))}
+                     </select>
+                   </div>
                    {detections.length > 0 && (
                      <div className="privacy-score-badge" style={{
                        display: 'flex', alignItems: 'center', gap: '0.75rem',
