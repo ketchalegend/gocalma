@@ -6,7 +6,7 @@ import { createRedactionPackage } from '../core/redaction/service';
 import { downloadBlob } from './download';
 import { decryptOriginalPdfBytes, matchesRedactedPdf, parseKeyFile } from '../core/security/key-manager';
 import { restoreRedactedText } from '../core/redaction/unredact';
-import { OCR_ENABLED } from '../core/ocr/feature-flag';
+import { OCR_FORCE_DISABLED } from '../core/ocr/feature-flag';
 import { detectOcrDetections } from '../core/ocr/ocr-detector';
 import { useFilesProcessed } from './FilesProcessedContext';
 import { computePrivacyScore } from '../core/redaction/risk-score';
@@ -298,7 +298,7 @@ export function RedactionTool() {
          }
        }
        let ocrFound: typeof found = [];
-       if (OCR_ENABLED) {
+       if (!OCR_FORCE_DISABLED) {
          try {
            ocrFound = await withTimeout(detectOcrDetections(extracted), 120000, 'OCR detection timed out (Tesseract may still be downloading language data — try again).');
            console.log(`[OCR] Detected ${ocrFound.length} OCR-based PII items`);
@@ -417,7 +417,7 @@ export function RedactionTool() {
             <div className="workflow-panel workflow-meta">
               <div className="meta-row">
                 <span>OCR</span>
-                <strong>{OCR_ENABLED ? 'Local scanned-doc support on' : 'Forced off'}</strong>
+                <strong>{!OCR_FORCE_DISABLED ? 'Local scanned-doc support on' : 'Forced off'}</strong>
               </div>
               <div className="meta-row">
                 <span>Selected entities</span>

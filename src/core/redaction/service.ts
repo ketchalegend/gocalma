@@ -3,7 +3,6 @@ import { applyVisualRedactions } from './pdf-redactor';
 import { TokenService } from './token-service';
 import { createKeyFilePayload, keyPayloadToBlob } from '../security/key-manager';
 import { applyOcrOverlayRedactions, applyPixelLevelRedactionsForText } from '../ocr/ocr-redaction';
-import { OCR_ENABLED } from '../ocr/feature-flag';
 import { generateAuditTrail, auditTrailToBlob } from './audit-trail';
 import { flattenAllPages } from './page-flattener';
 
@@ -32,7 +31,7 @@ export async function createRedactionPackage(
     typeof document !== 'undefined' && textDetections.length > 0
       ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf)
       : await applyVisualRedactions(pdf.bytes, textDetections, mode);
-  const ocrDetections = OCR_ENABLED ? approvedDetections.filter((d) => d.source === 'ocr') : [];
+  const ocrDetections = approvedDetections.filter((d) => d.source === 'ocr');
   let redactedPdfBytes = await applyOcrOverlayRedactions(visualRedactedBytes, ocrDetections, pdf);
 
   // Optional full page flattening for maximum security
