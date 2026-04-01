@@ -29,6 +29,8 @@ const RISK_WEIGHTS: Record<PiiType, number> = {
   AWS_ACCESS_KEY: 4,
   API_KEY: 4,
   PRIVATE_KEY: 4,
+  FACE: 3,
+  SIGNATURE: 3,
 };
 
 export function computeRiskScore(detections: Detection[]): number {

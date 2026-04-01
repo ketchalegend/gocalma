@@ -27,11 +27,13 @@ export const PII_TYPES = [
   'AWS_ACCESS_KEY',
   'API_KEY',
   'PRIVATE_KEY',
+  'FACE',
+  'SIGNATURE',
 ] as const;
 
 export type PiiType = (typeof PII_TYPES)[number];
 
-export type DetectionSource = 'regex' | 'ner' | 'ocr' | 'context';
+export type DetectionSource = 'regex' | 'ner' | 'ocr' | 'context' | 'visual';
 
 export type RedactionMode = 'redact' | 'mask' | 'hash' | 'highlight' | 'synthesize';
 
