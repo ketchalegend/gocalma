@@ -26,10 +26,17 @@ export async function createRedactionPackage(
   }
 
   const mappings = Array.from(mappingsByPage.values()).reduce<TokenMappingEntry[]>((acc, curr) => acc.concat(curr), []);
+
+  // Build replacement text lookup: original text -> token/replacement
+  const replacementMap = new Map<string, string>();
+  for (const m of mappings) {
+    replacementMap.set(m.original, m.token);
+  }
+
   const textDetections = approvedDetections.filter((d) => d.source !== 'ocr');
   const visualRedactedBytes =
     typeof document !== 'undefined' && textDetections.length > 0
-      ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf, mode, perTypeMode)
+      ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf, mode, perTypeMode, replacementMap)
       : await applyVisualRedactions(pdf.bytes, textDetections, mode, perTypeMode);
   const ocrDetections = approvedDetections.filter((d) => d.source === 'ocr');
   let redactedPdfBytes = await applyOcrOverlayRedactions(visualRedactedBytes, ocrDetections, pdf);

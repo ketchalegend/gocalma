@@ -165,6 +165,7 @@ function paintBlackRects(
   coordsFromBottom = false,
   mode: RedactionMode = 'redact',
   perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ) {
   const xScale = canvasWidth / pageWidth;
   const yScale = canvasHeight / pageHeight;
@@ -211,6 +212,26 @@ function paintBlackRects(
     ctx.fillStyle = getModeCanvasColor(effectiveMode);
     for (const { x, y, w, h } of rects) {
       ctx.fillRect(Math.max(0, x), Math.max(0, y), w, h);
+    }
+
+    // For non-redact modes, draw the replacement text over the rectangle
+    if (effectiveMode !== 'redact' && effectiveMode !== 'highlight' && replacementMap) {
+      const replacement = replacementMap.get(d.text);
+      if (replacement && rects.length > 0) {
+        const r = rects[0];
+        const fontSize = Math.max(Math.min(r.h * 0.7, 14), 8);
+        ctx.font = `${fontSize}px monospace`;
+        ctx.fillStyle = effectiveMode === 'hash' ? '#aaaaff' : '#ffffff';
+        ctx.textBaseline = 'middle';
+        const textX = Math.max(0, r.x) + 3;
+        const textY = Math.max(0, r.y) + r.h / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.max(0, r.x), Math.max(0, r.y), r.w, r.h);
+        ctx.clip();
+        ctx.fillText(replacement, textX, textY);
+        ctx.restore();
+      }
     }
   }
 }
@@ -324,6 +345,7 @@ export async function applyPixelLevelRedactionsForText(
   pdf: ExtractedPdf,
   mode: RedactionMode = 'redact',
   perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ): Promise<Uint8Array> {
   if (textDetections.length === 0) return pdfBytes;
   if (typeof document === 'undefined') return pdfBytes;
@@ -356,6 +378,7 @@ export async function applyPixelLevelRedactionsForText(
       true, // PDF coords: y from bottom
       mode,
       perTypeMode,
+      replacementMap,
     );
 
     const jpgBytes = await canvasToJpegBytes(canvas);
