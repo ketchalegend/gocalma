@@ -500,10 +500,36 @@ function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: stri
   const segments = fallbackItems.map((item) => {
     // pdf.js text `y` is close to baseline; translate to a glyph-covering box.
     const effectiveHeight = Math.max(item.height, 8);
+
+    // Sub-item coordinate estimation: when detection text is a substring of the item text,
+    // estimate x-offset and width proportionally based on character position.
+    let itemX = item.x;
+    let itemWidth = Math.max(item.width, 8);
+    const itemTextLower = item.text.toLowerCase();
+    const matchLower = normalizedMatch.toLowerCase();
+    const subIdx = itemTextLower.indexOf(matchLower);
+    if (subIdx > 0 && item.text.length > matchText.length && item.width > 0) {
+      const charWidth = item.width / item.text.length;
+      itemX = item.x + subIdx * charWidth;
+      itemWidth = Math.max(matchText.length * charWidth, 8);
+    } else if (subIdx === -1 && item.text.length > 0 && item.width > 0) {
+      // Token-level matching: find matching tokens and estimate position
+      const tokens = matchText.split(/\s+/);
+      for (const token of tokens) {
+        const tokenIdx = itemTextLower.indexOf(token.toLowerCase());
+        if (tokenIdx >= 0) {
+          const charWidth = item.width / item.text.length;
+          itemX = item.x + tokenIdx * charWidth;
+          itemWidth = Math.max(token.length * charWidth, 8);
+          break;
+        }
+      }
+    }
+
     return {
-      x: item.x,
+      x: itemX,
       y: item.y - effectiveHeight * 0.22,
-      width: Math.max(item.width, 8),
+      width: itemWidth,
       height: Math.max(effectiveHeight * 1.08, 10),
     };
   });
@@ -1732,6 +1758,7 @@ export class PIIDetector {
               const explainParts: string[] = [`Matched ${regexRule.type} regex pattern`];
               if (regexRule.validate) explainParts.push('checksum validated');
               if (regexRule.contextKeywords) explainParts.push(`context keyword found within ${regexRule.contextWindowChars ?? 200} chars`);
+              explainParts.push(`priority ${regexRule.priority ?? 2}`);
               const regexExplain = explainParts.join(', ') + `. Confidence: ${confidence.toFixed(2)}`;
 
               pageDetections.push(
