@@ -33,10 +33,10 @@ GoCalma is a competition entry (Privacy & Open Source AI Tools). All improvement
 - Proximity-based context rules (keyword-distance confidence adjustment)
 - Multi-pass detection (priority-ordered with range locking)
 
-### Phase 3 — Pipeline Intelligence
-- Per-page OCR routing (replace binary feature flag with per-page classification)
-- Coordinate matching fallbacks (4-tier: exact, whitespace-normalized, word proximity, fragment)
-- Fuzzy matching for OCR errors (Levenshtein on deny-list terms)
+### Phase 3 — Pipeline Intelligence [COMPLETE]
+- Per-page OCR routing (replace binary feature flag with per-page classification) ✓
+- Coordinate matching fallbacks (4-tier: exact, whitespace-normalized, word proximity, fragment) ✓
+- Fuzzy matching for OCR errors (Levenshtein on deny-list terms) ✓
 
 ### Phase 4 — User-Facing Features
 - Redaction profiles/presets (Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan)
