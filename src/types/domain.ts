@@ -11,6 +11,16 @@ export const PII_TYPES = [
   'AVS_NUMBER',
   'CREDIT_CARD',
   'IP_ADDRESS',
+  'FRENCH_NIR',
+  'ITALIAN_CF',
+  'SPANISH_DNI',
+  'DUTCH_BSN',
+  'UK_NINO',
+  'UK_NHS',
+  'GERMAN_STEUER_ID',
+  'BELGIAN_NN',
+  'PORTUGUESE_NIF',
+  'AUSTRIAN_SVNR',
 ] as const;
 
 export type PiiType = (typeof PII_TYPES)[number];
@@ -98,6 +108,15 @@ export interface AuditTrail {
   passwordProtected: boolean;
   pagesFlattened: boolean;
   gocalmaVersion: string;
+}
+
+export interface PrivacyScore {
+  score: number;
+  level: RiskSeverity;
+  breakdown: {
+    byType: Partial<Record<PiiType, number>>;
+    byConfidence: { high: number; medium: number; low: number };
+  };
 }
 
 export interface RedactionOptions {
