@@ -2079,7 +2079,12 @@ export class PIIDetector {
       const page = pdf.pages[detection.page - 1];
       if (!page) return dropDetection(detection, 'missing_page');
       if (typeof detection.start === 'number' && typeof detection.end === 'number') {
-        if (['PERSON', 'ADDRESS', 'EMAIL', 'PHONE'].includes(detection.type) && hasBusinessContext(pageText, detection.start, detection.end)) {
+        // High-confidence NER detections bypass the business context filter —
+        // the NER model has already classified these as entities.
+        const skipBusinessFilter =
+          (detection.source === 'ner' && detection.confidence >= 0.85) ||
+          (detection.source === 'regex' && detection.type === 'EMAIL');
+        if (!skipBusinessFilter && ['PERSON', 'ADDRESS', 'EMAIL', 'PHONE'].includes(detection.type) && hasBusinessContext(pageText, detection.start, detection.end)) {
           if (detection.type === 'PERSON') {
             if (detection.source === 'context' && detection.confidence >= 0.95) {
               return true;
@@ -2137,6 +2142,11 @@ export class PIIDetector {
           }
           return true;
         }
+        // NER-sourced locations: trust the model for proper noun place names
+        if (detection.source === 'ner' && detection.confidence >= 0.85) {
+          const word = detection.text.trim();
+          if (word.length >= 2 && /^[A-ZÀ-ÖØ-Ý]/u.test(word) && !/\d/.test(word)) return true;
+        }
         return isLikelyAddress(detection.text) || dropDetection(detection, 'address_validation_failed');
       }
       if (detection.type === 'PERSON') {
@@ -2152,6 +2162,11 @@ export class PIIDetector {
             ) || dropDetection(detection, 'person_context_support_missing');
           }
           return true;
+        }
+        // NER-sourced names: trust the model for single-word names if they look like proper nouns
+        if (detection.source === 'ner' && detection.confidence >= 0.85) {
+          const word = detection.text.trim();
+          if (word.length >= 2 && /^[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]+$/u.test(word)) return true;
         }
         return isLikelyPerson(detection.text) || dropDetection(detection, 'person_validation_failed');
       }
