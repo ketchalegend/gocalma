@@ -159,6 +159,8 @@ function paintBlackRects(
 
   ctx.fillStyle = '#000000';
   for (const d of detections) {
+    // Skip detections with no valid coordinates (bbox at origin with zero size)
+    if (d.bbox.x === 0 && d.bbox.y === 0 && d.bbox.width === 0 && d.bbox.height === 0) continue;
     const rects = (d.segments && d.segments.length > 0 ? d.segments : [d.bbox]).map((r) => {
       if (coordsFromBottom) {
         return {

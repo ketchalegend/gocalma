@@ -39,12 +39,15 @@ export async function applyVisualRedactions(
     const page = pages[detection.page - 1];
     if (!page) continue;
 
+    // Skip detections with no valid coordinates
+    if (detection.bbox.x === 0 && detection.bbox.y === 0 && detection.bbox.width === 0 && detection.bbox.height === 0) continue;
+
     const segments =
       detection.segments && detection.segments.length > 0
         ? detection.segments
         : [detection.bbox];
 
-    segments.forEach((segment) => {
+    segments.filter(s => s.width > 0 && s.height > 0).forEach((segment) => {
       page.drawRectangle({
         x: segment.x,
         y: Math.max(segment.y, 0),
