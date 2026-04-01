@@ -339,7 +339,7 @@ const CONTEXT_RULES: ContextRule[] = [
   {
     type: 'PERSON',
     pattern:
-      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:[ \t]+(?!(?:address|adresse|date|datum|phone|telefon|email|iban|ahv|avs|no|nr)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,2})/giu,
+      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*((?!(?:name|address|adresse|date|datum|phone|telefon|email|e-mail|iban|ahv|avs|no|nr|insurance|provider|coverage|claim)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:[ \t]+(?!(?:name|address|adresse|date|datum|phone|telefon|email|e-mail|iban|ahv|avs|no|nr|insurance|provider|coverage|claim)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,2})/giu,
     valueGroup: 2,
   },
   {
