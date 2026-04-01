@@ -29,7 +29,7 @@ export async function createRedactionPackage(
   const textDetections = approvedDetections.filter((d) => d.source !== 'ocr');
   const visualRedactedBytes =
     typeof document !== 'undefined' && textDetections.length > 0
-      ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf)
+      ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf, mode, perTypeMode)
       : await applyVisualRedactions(pdf.bytes, textDetections, mode, perTypeMode);
   const ocrDetections = approvedDetections.filter((d) => d.source === 'ocr');
   let redactedPdfBytes = await applyOcrOverlayRedactions(visualRedactedBytes, ocrDetections, pdf);

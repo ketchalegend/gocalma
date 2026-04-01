@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { Detection, ExtractedPdf } from '../../types/domain';
+import type { Detection, ExtractedPdf, PiiType, RedactionMode } from '../../types/domain';
 import { assertPdfHeader } from '../pdf/guards';
 
 const RENDER_SCALE = 2;
@@ -144,6 +144,16 @@ async function renderPageToCanvas(
   return { canvas, ctx, pageWidth: unscaledViewport.width, pageHeight: unscaledViewport.height };
 }
 
+function getModeCanvasColor(mode: RedactionMode): string {
+  switch (mode) {
+    case 'redact': return '#000000';
+    case 'mask': return '#4d4d4d';
+    case 'hash': return '#1a1a66';
+    case 'highlight': return 'rgba(255, 255, 0, 0.3)';
+    case 'synthesize': return '#008080';
+  }
+}
+
 /** Canvas coords: y=0 at top. Detection bbox coords are normalized to PDF bottom-left origin. */
 function paintBlackRects(
   ctx: CanvasRenderingContext2D,
@@ -153,12 +163,15 @@ function paintBlackRects(
   canvasWidth: number,
   canvasHeight: number,
   coordsFromBottom = false,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
 ) {
   const xScale = canvasWidth / pageWidth;
   const yScale = canvasHeight / pageHeight;
   const debug = typeof window !== 'undefined';
 
-  ctx.fillStyle = '#000000';
+  const defaultColor = getModeCanvasColor(mode);
+  ctx.fillStyle = defaultColor;
   for (const d of detections) {
     // Skip detections with no valid coordinates (bbox at origin with zero size)
     if (d.bbox.x === 0 && d.bbox.y === 0 && d.bbox.width === 0 && d.bbox.height === 0) continue;
@@ -194,6 +207,8 @@ function paintBlackRects(
         rects,
       });
     }
+    const effectiveMode = perTypeMode?.[d.type] ?? mode;
+    ctx.fillStyle = getModeCanvasColor(effectiveMode);
     for (const { x, y, w, h } of rects) {
       ctx.fillRect(Math.max(0, x), Math.max(0, y), w, h);
     }
@@ -307,6 +322,8 @@ export async function applyPixelLevelRedactionsForText(
   pdfBytes: Uint8Array,
   textDetections: Detection[],
   pdf: ExtractedPdf,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
 ): Promise<Uint8Array> {
   if (textDetections.length === 0) return pdfBytes;
   if (typeof document === 'undefined') return pdfBytes;
@@ -337,6 +354,8 @@ export async function applyPixelLevelRedactionsForText(
       canvas.width,
       canvas.height,
       true, // PDF coords: y from bottom
+      mode,
+      perTypeMode,
     );
 
     const jpgBytes = await canvasToJpegBytes(canvas);
