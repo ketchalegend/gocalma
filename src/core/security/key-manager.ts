@@ -45,7 +45,7 @@ async function deriveWrappingKey(password: string, salt: Uint8Array): Promise<Cr
     ['deriveKey'],
   );
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
     keyMaterial,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -71,7 +71,7 @@ async function unwrapKeyMaterial(wrappedBase64: string, password: string, saltBa
   const iv = fromBase64(ivBase64);
   const wrappingKey = await deriveWrappingKey(password, salt);
   const decrypted = new Uint8Array(
-    await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, wrappingKey, toBufferSource(fromBase64(wrappedBase64))),
+    await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, wrappingKey, toBufferSource(fromBase64(wrappedBase64))),
   );
   return toBase64(decrypted);
 }

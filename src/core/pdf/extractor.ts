@@ -4,11 +4,11 @@ import type { ExtractedPage, ExtractedPdf, PageCharSpan, PageTextItem } from '..
 // Polyfill: ReadableStream async iteration (Symbol.asyncIterator) is not available
 // in all browsers. pdfjs-dist v5.x uses `for await...of` on ReadableStream internally,
 // which fails without this polyfill.
-if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {
-  ReadableStream.prototype[Symbol.asyncIterator] = async function* () {
+if (typeof ReadableStream !== 'undefined' && !(Symbol.asyncIterator in ReadableStream.prototype)) {
+  (ReadableStream.prototype as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* (this: ReadableStream) {
     const reader = this.getReader();
     try {
-      while (true) {
+      for (;;) {
         const { done, value } = await reader.read();
         if (done) return;
         yield value;

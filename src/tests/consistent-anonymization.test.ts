@@ -32,9 +32,9 @@ describe('Consistent anonymization', () => {
 
   it('resetCache clears the cache', () => {
     const synth = new Synthesizer();
-    const first = synth.synthesizeConsistent('PERSON', 'Marco Bianchi');
+    synth.synthesizeConsistent('PERSON', 'Marco Bianchi');
     synth.resetCache();
-    const second = synth.synthesizeConsistent('PERSON', 'Marco Bianchi');
+    synth.synthesizeConsistent('PERSON', 'Marco Bianchi');
     // After reset, counters reset too, so might get the same first name/last name from pools
     // but the key point is the cache was cleared
     expect(synth).toBeDefined(); // just verify no crash
