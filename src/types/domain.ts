@@ -55,6 +55,7 @@ export interface Detection {
   end?: number;
   confidence: number;
   source: DetectionSource;
+  explain?: string;
 }
 
 export interface GroundTruthEntity {

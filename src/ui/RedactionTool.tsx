@@ -651,6 +651,11 @@ export function RedactionTool() {
                            <small>
                              page {detection.page} · {detection.source}
                            </small>
+                           {detection.explain && (
+                             <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '2px', fontStyle: 'italic' }}>
+                               {detection.explain}
+                             </div>
+                           )}
                          </label>
                        </div>
                      ))}

@@ -97,8 +97,18 @@ export function applyContextScoring(
     let adjustedConfidence = detection.confidence;
     if (hasPositive) {
       adjustedConfidence = Math.min(1, adjustedConfidence + rule.boost);
+      const existingExplain = detection.explain || '';
+      if (adjustedConfidence !== detection.confidence) {
+        return { ...detection, confidence: Math.round(adjustedConfidence * 100) / 100, explain: existingExplain + ` Context boost: +${rule.boost} (keyword found)` };
+      }
+      return detection;
     } else if (rule.penalty > 0) {
       adjustedConfidence = Math.max(0.1, adjustedConfidence - rule.penalty);
+      const existingExplain = detection.explain || '';
+      if (adjustedConfidence !== detection.confidence) {
+        return { ...detection, confidence: Math.round(adjustedConfidence * 100) / 100, explain: existingExplain + ` Context penalty: -${rule.penalty} (no keyword)` };
+      }
+      return detection;
     }
 
     // Only return a new object if confidence changed

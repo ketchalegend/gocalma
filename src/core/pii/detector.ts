@@ -482,7 +482,7 @@ const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
   { type: 'ID_NUMBER', labels: ['rechnungsnummer', 'rechnungsnr', 'invoicenumber', 'invoiceno'] },
 ];
 
-function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number): Detection {
+function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number, explain?: string): Detection {
   const overlapping = page.spans.filter((span) => span.start < end && span.end > start);
   const normalizedMatch = matchText.toLowerCase().replace(/\s+/g, ' ').trim();
   const fallbackItems =
@@ -532,6 +532,7 @@ function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: stri
     end,
     confidence,
     source,
+    ...(explain ? { explain } : {}),
   };
 }
 
@@ -648,7 +649,9 @@ function detectWithContext(page: ExtractedPage): Detection[] {
         if (offsetInMatch >= 0) {
           const start = match.index + offsetInMatch;
           const end = start + value.length;
-          detections.push(mapMatchToDetection(page, rule.type, value, start, end, 'context', 0.98));
+          const labelMatch = rule.pattern.source.match(/\b\(([^)]+)\)/);
+          const contextExplain = `Found near "${labelMatch?.[1] ?? 'label'}" label. Confidence: 0.98`;
+          detections.push(mapMatchToDetection(page, rule.type, value, start, end, 'context', 0.98, contextExplain));
         }
       }
       match = regex.exec(page.text);
@@ -1508,6 +1511,7 @@ export function detectDenyListTerms(
           idx + entry.term.length,
           'context',
           0.95,
+          `Matched deny list term. Confidence: 0.95`,
         ),
       );
       searchFrom = idx + entry.term.length;
@@ -1725,8 +1729,13 @@ export class PIIDetector {
                 regexRule.type, confidence, page.text, matchStart, matchEnd, domainBoosts,
               );
 
+              const explainParts: string[] = [`Matched ${regexRule.type} regex pattern`];
+              if (regexRule.validate) explainParts.push('checksum validated');
+              if (regexRule.contextKeywords) explainParts.push(`context keyword found within ${regexRule.contextWindowChars ?? 200} chars`);
+              const regexExplain = explainParts.join(', ') + `. Confidence: ${confidence.toFixed(2)}`;
+
               pageDetections.push(
-                mapMatchToDetection(page, regexRule.type, match[0], matchStart, matchEnd, 'regex', confidence),
+                mapMatchToDetection(page, regexRule.type, match[0], matchStart, matchEnd, 'regex', confidence, regexExplain),
               );
 
               // Lock this range so lower-priority patterns can't overlap
@@ -1750,6 +1759,7 @@ export class PIIDetector {
                   entity.end,
                   'ner',
                   entity.score,
+                  `Identified by NER model (${nerModel}). Confidence: ${entity.score.toFixed(2)}`,
                 ),
               );
             }
@@ -1781,7 +1791,7 @@ export class PIIDetector {
                 searchCursor = Math.max(searchCursor, end);
 
                 pageDetections.push(
-                  mapMatchToDetection(page, type, page.text.slice(start, end), start, end, 'ner', token.score),
+                  mapMatchToDetection(page, type, page.text.slice(start, end), start, end, 'ner', token.score, `Identified by NER model (${nerModel}). Confidence: ${token.score.toFixed(2)}`),
                 );
               }
             }
