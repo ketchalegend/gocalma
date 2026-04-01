@@ -4,6 +4,7 @@ import { REGEX_PATTERNS } from './patterns';
 import type { RegexPattern } from './patterns';
 import { safeExec } from './safe-regex';
 import { adjustConfidence, computeDomainBoosts } from './context-rules';
+import { applyContextScoring } from './context-scoring';
 
 interface NERToken {
   entity: string;
@@ -1793,7 +1794,9 @@ export class PIIDetector {
         }
       }
 
-      allDetections.push(...pageDetections);
+      // Apply context scoring before aggregation
+      const scoredDetections = applyContextScoring(pageDetections, page.text);
+      allDetections.push(...scoredDetections);
     }
 
     // Name propagation: confirmed PERSON names are searched across ALL pages
