@@ -580,8 +580,9 @@ export function RedactionTool() {
                      <div style={{
                        padding: '0.5rem 1rem', marginBottom: '1rem',
                        background: '#f5f5f5', borderRadius: '6px', fontSize: '0.85rem',
+                       color: '#222',
                      }}>
-                       <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Detection breakdown</div>
+                       <div style={{ fontWeight: 600, marginBottom: '0.25rem', color: '#222' }}>Detection breakdown</div>
                        {Object.entries(privacyScore.breakdown.byType)
                          .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
                          .map(([type, count]) => (
