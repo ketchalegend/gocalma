@@ -75,11 +75,13 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+41|0041)[\s.-]?(?:\(0\))?[\s.-]?\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?!\w)/g,
+    priority: 1,
     validate: () => 0.95, // Swiss phone
   },
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+49|0049)[\s.-]?\d{2,5}[\s.-]?\d{3,8}(?:[\s.-]?\d{1,5})?(?!\w)/g,
+    priority: 1,
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
       return d.length >= 10 && d.length <= 15 ? 0.93 : null; // German phone
@@ -88,11 +90,13 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+33|0033)[\s.-]?\d[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}(?!\w)/g,
+    priority: 1,
     validate: () => 0.93, // French phone
   },
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+39|0039)[\s.-]?\d{2,3}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?!\w)/g,
+    priority: 1,
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
       return d.length >= 10 && d.length <= 13 ? 0.93 : null; // Italian phone
@@ -101,11 +105,13 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+34|0034)[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?!\w)/g,
+    priority: 1,
     validate: () => 0.93, // Spanish phone
   },
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+44|0044)[\s.-]?\d{4}[\s.-]?\d{6}(?!\w)/g,
+    priority: 1,
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
       return d.length >= 10 && d.length <= 13 ? 0.93 : null; // UK phone
@@ -114,6 +120,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+43|0043)[\s.-]?\d{1,4}[\s.-]?\d{3,10}(?!\w)/g,
+    priority: 1,
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
       return d.length >= 10 && d.length <= 14 ? 0.93 : null; // Austrian phone
@@ -457,18 +464,21 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'AWS_ACCESS_KEY',
     pattern: /\bAKIA[0-9A-Z]{16}\b/g,
+    priority: 1,
     validate: () => 0.98,
   },
   // API Keys and tokens (OpenAI, Stripe, GitHub)
   {
     type: 'API_KEY',
     pattern: /\b(?:sk-[a-zA-Z0-9]{20,}|pk_(?:live|test)_[a-zA-Z0-9]{20,}|sk_(?:live|test)_[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|gho_[a-zA-Z0-9]{36}|glpat-[a-zA-Z0-9\-_]{20,}|xox[bpras]-[a-zA-Z0-9\-]{10,})\b/g,
+    priority: 1,
     validate: () => 0.98,
   },
   // Private key (PEM header detection)
   {
     type: 'PRIVATE_KEY',
     pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/g,
+    priority: 1,
     validate: () => 0.99,
   },
 ];

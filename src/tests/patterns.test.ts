@@ -70,7 +70,8 @@ describe('PII Patterns', () => {
   });
 
   describe('PHONE', () => {
-    const pattern = REGEX_PATTERNS.find(p => p.type === 'PHONE')!.pattern;
+    // Use the generic PHONE pattern (has baseConfidence), not country-specific ones
+    const pattern = REGEX_PATTERNS.find(p => p.type === 'PHONE' && p.baseConfidence !== undefined)!.pattern;
 
     it('matches valid phone numbers', () => {
       expect('+41 79 123 45 67'.match(pattern)).toBeTruthy();
