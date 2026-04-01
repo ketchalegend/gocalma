@@ -273,6 +273,21 @@ function debugDetectorLog(message: string, payload?: unknown): void {
   console.log(`[PII] ${message}`, payload);
 }
 
+/** Common words the NER model tags as ORG but aren't PII */
+const NON_PII_NER_ORG_WORDS = new Set([
+  'university', 'college', 'school', 'institute', 'academy', 'faculty',
+  'department', 'applied', 'sciences', 'engineering', 'technology', 'medicine',
+  'management', 'business', 'commerce', 'education', 'research', 'studies',
+  'bachelor', 'master', 'diploma', 'certificate', 'degree',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'january', 'february', 'march', 'april', 'may', 'june', 'july',
+  'august', 'september', 'october', 'november', 'december',
+  'english', 'french', 'german', 'spanish', 'italian', 'portuguese',
+  'european', 'international', 'national', 'regional', 'local',
+  'customer', 'service', 'representative', 'manager', 'director', 'assistant',
+  'professional', 'experience', 'skills', 'summary', 'objective', 'references',
+]);
+
 function nextDetectionId() {
   detectorId += 1;
   return `det-${detectorId.toString().padStart(4, '0')}`;
@@ -1975,8 +1990,12 @@ export class PIIDetector {
                 }
                 searchCursor = Math.max(searchCursor, end);
 
+                // Filter out common non-PII words from NER ORG/MISC results
+                const nerText = page.text.slice(start, end).trim();
+                if (type === 'ID_NUMBER' && NON_PII_NER_ORG_WORDS.has(nerText.toLowerCase())) continue;
+
                 pageDetections.push(
-                  mapMatchToDetection(page, type, page.text.slice(start, end), start, end, 'ner', token.score, `Identified by NER model (${nerModel}). Confidence: ${token.score.toFixed(2)}`),
+                  mapMatchToDetection(page, type, nerText, start, end, 'ner', token.score, `Identified by NER model (${nerModel}). Confidence: ${token.score.toFixed(2)}`),
                 );
               }
             }

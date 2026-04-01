@@ -219,8 +219,8 @@ export function RedactionTool() {
   const privacyScore = useMemo(() => computePrivacyScore(detections), [detections]);
   const [enableNer, setEnableNer] = useState<boolean>(true);
   const [aggressiveLineMode, setAggressiveLineMode] = useState<boolean>(false);
-  const [enableFaceDetection, setEnableFaceDetection] = useState(false);
-  const [enableSignatureDetection, setEnableSignatureDetection] = useState(false);
+  const [enableFaceDetection, setEnableFaceDetection] = useState(true);
+  const [enableSignatureDetection, setEnableSignatureDetection] = useState(true);
   const [nerModel, setNerModel] = useState<'multilingual-hrl'>('multilingual-hrl');
   const [restorePayload, setRestorePayload] = useState<KeyFilePayload | null>(null);
   const [activeProfile, setActiveProfile] = useState('full-scan');
