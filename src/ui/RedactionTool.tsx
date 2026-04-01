@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { Detection, DenyListEntry, ExtractedPdf, KeyFilePayload, RedactionResult } from '../types/domain';
+import type { Detection, DenyListEntry, ExtractedPdf, KeyFilePayload, PiiType, RedactionMode, RedactionResult } from '../types/domain';
 import { extractPdf } from '../core/pdf/extractor';
 import { deduplicateMergedDetections, filterByAllowList, PIIDetector } from '../core/pii/detector';
 import { createRedactionPackage } from '../core/redaction/service';
@@ -222,6 +222,9 @@ export function RedactionTool() {
   const [activeProfile, setActiveProfile] = useState('full-scan');
   const [allowListText, setAllowListText] = useState(() => localStorage.getItem('gocalma:allowList') ?? '');
   const [denyListText, setDenyListText] = useState(() => localStorage.getItem('gocalma:denyList') ?? '');
+  const [globalMode, setGlobalMode] = useState<RedactionMode>('redact');
+  const [perTypeMode, setPerTypeMode] = useState<Partial<Record<PiiType, RedactionMode>>>({});
+  const [showPerType, setShowPerType] = useState(false);
 
   const selectedDetections = useMemo(
     () => detections.filter((detection) => selected.has(detection.id)),
@@ -336,8 +339,9 @@ export function RedactionTool() {
     setError('');
 
     try {
+      const activePerType = Object.keys(perTypeMode).length > 0 ? perTypeMode : undefined;
       const nextResult = await withTimeout(
-        createRedactionPackage(pdf, selectedDetections),
+        createRedactionPackage(pdf, selectedDetections, { mode: globalMode, perTypeMode: activePerType }),
         30000,
         'PDF redaction timed out.',
       );
@@ -568,6 +572,10 @@ export function RedactionTool() {
                          } else {
                            setSelected(new Set(detections.map(d => d.id)));
                          }
+                         if (profile) {
+                           setGlobalMode(profile.defaultMode);
+                           setPerTypeMode(profile.perTypeMode ?? {});
+                         }
                        }}
                        style={{ flex: 1, padding: '0.5rem', borderRadius: '6px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.85rem' }}
                      >
@@ -576,6 +584,67 @@ export function RedactionTool() {
                        ))}
                      </select>
                    </div>
+                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                       <label htmlFor="mode-select" style={{ fontWeight: 600, fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
+                         Redaction mode
+                       </label>
+                       <select
+                         id="mode-select"
+                         value={globalMode}
+                         onChange={(e) => setGlobalMode(e.target.value as RedactionMode)}
+                         style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.85rem' }}
+                       >
+                         <option value="redact">Redact — black box + token</option>
+                         <option value="mask">Mask — J**** S****</option>
+                         <option value="hash">Hash — #a1b2c3</option>
+                         <option value="highlight">Highlight — mark only</option>
+                         <option value="synthesize">Synthesize — fake data</option>
+                       </select>
+                     </div>
+                     <button
+                       type="button"
+                       className="secondary-btn"
+                       onClick={() => setShowPerType(!showPerType)}
+                       style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
+                     >
+                       {showPerType ? 'Hide' : 'Per-type overrides'}
+                     </button>
+                   </div>
+                   {showPerType && (() => {
+                     const detectedTypes = [...new Set(detections.map(d => d.type))].sort();
+                     return (
+                       <div style={{
+                         display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.5rem',
+                         marginBottom: '1rem', padding: '0.75rem', borderRadius: '8px',
+                         background: 'rgba(255,255,255,0.03)', border: '1px solid #333',
+                       }}>
+                         {detectedTypes.map(type => (
+                           <div key={type} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                             <span style={{ fontSize: '0.8rem', minWidth: '120px', color: '#ccc' }}>{type.replace(/_/g, ' ')}</span>
+                             <select
+                               value={perTypeMode[type] ?? ''}
+                               onChange={(e) => {
+                                 setPerTypeMode(prev => {
+                                   const next = { ...prev };
+                                   if (e.target.value === '') { delete next[type]; } else { next[type] = e.target.value as RedactionMode; }
+                                   return next;
+                                 });
+                               }}
+                               style={{ flex: 1, padding: '0.3rem', borderRadius: '4px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.8rem' }}
+                             >
+                               <option value="">Default ({globalMode})</option>
+                               <option value="redact">Redact</option>
+                               <option value="mask">Mask</option>
+                               <option value="hash">Hash</option>
+                               <option value="highlight">Highlight</option>
+                               <option value="synthesize">Synthesize</option>
+                             </select>
+                           </div>
+                         ))}
+                       </div>
+                     );
+                   })()}
                    {detections.length > 0 && (
                      <div className="privacy-score-badge" style={{
                        display: 'flex', alignItems: 'center', gap: '0.75rem',

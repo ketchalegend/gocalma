@@ -21,28 +21,28 @@ GoCalma is a competition entry (Privacy & Open Source AI Tools). All improvement
 
 ## Phases
 
-### Phase 1 — Foundation (Safety & Quick Wins) [CURRENT]
-- Safe regex execution (match limits, input size caps)
-- IBAN MOD-97 checksum validation
-- Unredacted page optimization (verified already in place)
-- Allow/deny lists for user-configurable term filtering
+### Phase 1 — Foundation (Safety & Quick Wins) [COMPLETE]
+- Safe regex execution (match limits, input size caps) ✓
+- IBAN MOD-97 checksum validation ✓
+- Unredacted page optimization (verified already in place) ✓
+- Allow/deny lists for user-configurable term filtering ✓
 
-### Phase 2 — Detection Engine
-- Expanded pattern catalog (European IDs first, then US/international, then cross-domain)
-- Checksum validators (French NIR, Italian Codice Fiscale, Spanish DNI, Dutch BSN, UK NINO/NHS, etc.)
-- Proximity-based context rules (keyword-distance confidence adjustment)
-- Multi-pass detection (priority-ordered with range locking)
+### Phase 2 — Detection Engine [COMPLETE]
+- Expanded pattern catalog (European IDs first, then US/international, then cross-domain) ✓
+- Checksum validators (French NIR, Italian Codice Fiscale, Spanish DNI, Dutch BSN, UK NINO/NHS, etc.) ✓
+- Proximity-based context rules (keyword-distance confidence adjustment) ✓
+- Multi-pass detection (priority-ordered with range locking) ✓
 
 ### Phase 3 — Pipeline Intelligence [COMPLETE]
 - Per-page OCR routing (replace binary feature flag with per-page classification) ✓
 - Coordinate matching fallbacks (4-tier: exact, whitespace-normalized, word proximity, fragment) ✓
 - Fuzzy matching for OCR errors (Levenshtein on deny-list terms) ✓
 
-### Phase 4 — User-Facing Features
-- Redaction profiles/presets (Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan)
-- Per-type redaction strategies (different modes per PII type)
-- Consistent anonymization in synthesize mode
-- Explain API (detection transparency — why each detection was flagged)
+### Phase 4 — User-Facing Features [COMPLETE]
+- Redaction profiles/presets (Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan) ✓
+- Per-type redaction strategies (different modes per PII type) ✓
+- Consistent anonymization in synthesize mode ✓
+- Explain API (detection transparency — why each detection was flagged) ✓
 
 ### Phase 5 — Next-Gen (Exploratory)
 - VLM-based detection research spike (browser WebGPU)
