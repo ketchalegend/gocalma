@@ -27,8 +27,10 @@ describe('Allow list filtering', () => {
     const allowList = ['Acme Corporation'];
     const filtered = filterByAllowList(detections, allowList);
 
-    expect(filtered).toHaveLength(2);
-    expect(filtered.map(d => d.id)).toEqual(['det-0002', 'det-0003']);
+    // "Acme Corporation" exact match is filtered. "Acme Corp" is a substring of
+    // "Acme Corporation" so it's also filtered. Only "John Doe" remains.
+    expect(filtered).toHaveLength(1);
+    expect(filtered.map(d => d.id)).toEqual(['det-0002']);
   });
 
   it('returns all detections when allow list is empty', async () => {

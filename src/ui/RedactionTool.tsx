@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import type { Detection, ExtractedPdf, KeyFilePayload, RedactionResult } from '../types/domain';
+import type { Detection, DenyListEntry, ExtractedPdf, KeyFilePayload, RedactionResult } from '../types/domain';
 import { extractPdf } from '../core/pdf/extractor';
-import { deduplicateMergedDetections, PIIDetector } from '../core/pii/detector';
+import { deduplicateMergedDetections, filterByAllowList, PIIDetector } from '../core/pii/detector';
 import { createRedactionPackage } from '../core/redaction/service';
 import { downloadBlob } from './download';
 import { decryptOriginalPdfBytes, matchesRedactedPdf, parseKeyFile } from '../core/security/key-manager';
@@ -220,6 +220,8 @@ export function RedactionTool() {
   const [nerModel, setNerModel] = useState<'multilingual-hrl'>('multilingual-hrl');
   const [restorePayload, setRestorePayload] = useState<KeyFilePayload | null>(null);
   const [activeProfile, setActiveProfile] = useState('full-scan');
+  const [allowListText, setAllowListText] = useState(() => localStorage.getItem('gocalma:allowList') ?? '');
+  const [denyListText, setDenyListText] = useState(() => localStorage.getItem('gocalma:denyList') ?? '');
 
   const selectedDetections = useMemo(
     () => detections.filter((detection) => selected.has(detection.id)),
@@ -275,6 +277,10 @@ export function RedactionTool() {
        setProcessingStep('Detecting PII entities...');
        const detectionTimeout = enableNer ? 180000 : 25000;
        const minConfidence = 0.8;
+         const parsedAllowList = allowListText.trim() ? allowListText.split('\n').map(s => s.trim()).filter(Boolean) : undefined;
+         const parsedDenyList: DenyListEntry[] | undefined = denyListText.trim()
+           ? denyListText.split('\n').map(s => s.trim()).filter(Boolean).map(term => ({ term }))
+           : undefined;
          const found = await withTimeout(
            detector.detect(extracted, {
              useRegex: true,
@@ -284,6 +290,8 @@ export function RedactionTool() {
              aggressiveLineMode,
              nerModel,
              useLocalNerService: false,
+             allowList: parsedAllowList,
+             denyList: parsedDenyList,
            }),
            detectionTimeout,
            'PII detection timed out.',
@@ -308,7 +316,8 @@ export function RedactionTool() {
            setWarning(`OCR detection failed: ${msg}. Text-based detections still applied.`);
          }
        }
-       const merged = deduplicateMergedDetections([...found, ...ocrFound]);
+       const deduped = deduplicateMergedDetections([...found, ...ocrFound]);
+       const merged = filterByAllowList(deduped, parsedAllowList);
 
        incrementFilesProcessed();
        setPdf(extracted);
@@ -492,6 +501,30 @@ export function RedactionTool() {
                          <strong>Aggressive privacy mode</strong>
                          <p>Expand redaction to full lines containing any detected PII.</p>
                        </div>
+                     </label>
+                   </div>
+                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
+                     <label className="file-input control-stack">
+                       <span className="control-label">Always redact (deny list)</span>
+                       <textarea
+                         rows={3}
+                         placeholder={"One term per line, e.g.:\nMartin Müller\nABC-12345"}
+                         value={denyListText}
+                         onChange={(e) => { setDenyListText(e.target.value); localStorage.setItem('gocalma:denyList', e.target.value); }}
+                         style={{ resize: 'vertical', minHeight: '3.5rem', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                       />
+                       <span style={{ fontSize: '0.7rem', color: '#888' }}>Force-detect these terms even if auto-detection misses them.</span>
+                     </label>
+                     <label className="file-input control-stack">
+                       <span className="control-label">Never redact (allow list)</span>
+                       <textarea
+                         rows={3}
+                         placeholder={"One term per line, e.g.:\nAcme Corporation\nPublic Info"}
+                         value={allowListText}
+                         onChange={(e) => { setAllowListText(e.target.value); localStorage.setItem('gocalma:allowList', e.target.value); }}
+                         style={{ resize: 'vertical', minHeight: '3.5rem', fontFamily: 'inherit', fontSize: '0.85rem' }}
+                       />
+                       <span style={{ fontSize: '0.7rem', color: '#888' }}>Ignore these terms — they won't be flagged as PII.</span>
                      </label>
                    </div>
                 </div>

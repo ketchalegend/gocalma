@@ -1590,7 +1590,11 @@ export function isLikelyIban(text: string): boolean {
 }
 
 /**
- * Remove detections whose text matches any allow-list term (case-insensitive exact match).
+ * Remove detections whose text matches any allow-list term.
+ * Case-insensitive. Matches if the detection text equals the term,
+ * or if the detection text is a substring of the term (e.g. detection
+ * "Bepa" is filtered when allow-list contains "Bepa Bepa"), or if
+ * the term is a substring of the detection text.
  */
 export function filterByAllowList(
   detections: Detection[],
@@ -1600,7 +1604,9 @@ export function filterByAllowList(
   const normalized = allowList.map(term => term.toLowerCase().trim());
   return detections.filter(d => {
     const detText = d.text.toLowerCase().trim();
-    return !normalized.some(term => detText === term);
+    return !normalized.some(term =>
+      detText === term || term.includes(detText) || detText.includes(term),
+    );
   });
 }
 
