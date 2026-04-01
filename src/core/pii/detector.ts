@@ -488,14 +488,20 @@ function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: stri
   const fallbackItems =
     overlapping.length > 0
       ? overlapping.map((entry) => entry.item)
-      : page.items.filter((item) => {
-          const itemText = item.text.toLowerCase().replace(/\s+/g, ' ').trim();
-          if (!itemText) return false;
-          if (itemText.includes(normalizedMatch) || normalizedMatch.includes(itemText)) return true;
-
-          const matchTokens = normalizedMatch.split(' ').filter((token) => token.length > 2);
-          return matchTokens.some((token) => itemText.includes(token));
-        });
+      : (() => {
+          // Fallback: search items by text content. Only take the FIRST matching item
+          // to avoid merging bboxes from multiple unrelated positions on the page
+          // (e.g., "Lara Meier" appearing in both "Name:" and "Insured person:" fields).
+          const matched = page.items.filter((item) => {
+            const itemText = item.text.toLowerCase().replace(/\s+/g, ' ').trim();
+            if (!itemText) return false;
+            if (itemText.includes(normalizedMatch) || normalizedMatch.includes(itemText)) return true;
+            const matchTokens = normalizedMatch.split(' ').filter((token) => token.length > 2);
+            return matchTokens.some((token) => itemText.includes(token));
+          });
+          // If multiple items match, take only the first one to avoid bbox spanning
+          return matched.length > 0 ? [matched[0]] : [];
+        })();
 
   const segments = fallbackItems.map((item) => {
     // pdf.js text `y` is close to baseline; translate to a glyph-covering box.
@@ -505,8 +511,8 @@ function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: stri
     // estimate x-offset and width proportionally based on character position.
     let itemX = item.x;
     let itemWidth = Math.max(item.width, 8);
-    const itemTextLower = item.text.toLowerCase();
-    const matchLower = normalizedMatch.toLowerCase();
+    const itemTextLower = item.text.toLowerCase().replace(/\s+/g, ' ');
+    const matchLower = normalizedMatch;
     const subIdx = itemTextLower.indexOf(matchLower);
     if (subIdx > 0 && item.text.length > matchText.length && item.width > 0) {
       const charWidth = item.width / item.text.length;
