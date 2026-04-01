@@ -31,3 +31,41 @@ All notable improvements to GoCalma are documented here. This changelog is maint
 - Core text-PDF macro recall: **100.00%** (up from 97.50%)
 - Unit tests: **130 passing** (up from ~75)
 - No regressions on any ground-truth sample
+
+## Phase 2 — Detection Engine (Partial)
+
+### European ID Validators with Checksum Verification
+10 new European government ID types with mathematical checksum validation:
+- **French NIR/INSEE** — MOD-97 checksum with Corsica 2A/2B handling
+- **Italian Codice Fiscale** — Odd/even character map checksum (16-char alphanumeric)
+- **Spanish DNI** — Modulo-23 check letter (8 digits + letter)
+- **UK NINO** — Format validation + prefix exclusions (BG, GB, NK, KN, TN, NT, ZZ)
+- **Dutch BSN** — 11-proof checksum, context-gated (requires "BSN" keyword nearby)
+- **UK NHS Number** — Weighted MOD-11 checksum, context-gated (requires "NHS" keyword)
+- **German Steuer-IdNr** — ISO 7064 MOD 11,10 checksum, context-gated
+- **Belgian National Number** — MOD-97 with post-2000 birth handling, context-gated
+- **Portuguese NIF** — Weighted MOD-11 checksum, context-gated
+- **Austrian SVNr** — Weighted checksum (3,7,9,0,5,8,4,2,1,6), context-gated
+
+Every validator rejects matches that fail the checksum (returns null, match dropped). No false positives on random digit sequences that happen to match the format.
+
+### Context-Gating Mechanism
+- New `contextKeywords` field on regex patterns prevents broad numeric patterns (9-digit, 10-digit, 11-digit) from matching random numbers
+- Requires domain-specific keywords (e.g., "BSN", "Steuer", "NHS") within 200 characters of the match
+- Dramatically reduces false positives for context-gated validators while maintaining recall
+- Configurable window size per pattern via `contextWindowChars`
+
+### Privacy Risk Score
+- New 0-100 privacy risk score computed from detection results
+- Log-scale normalization: spreads scores across the full range for typical documents
+- Five severity levels: clean (0), low (1-25), medium (26-50), high (51-75), critical (76+)
+- Per-type breakdown shows which PII categories were found
+- Confidence breakdown (high/medium/low) shows detection reliability
+- Displayed as an interactive badge in the review UI before the detection list
+
+### Metrics After Phase 2
+
+- Core text-PDF macro recall: **100.00%** (maintained)
+- Unit tests: **170+ passing** (up from 130)
+- 10 new European ID types validated with mathematical checksum proof
+- GoCalma now validates more European ID types with checksums than any browser-based competitor

@@ -42,7 +42,11 @@ sample-pdfs/*.pdf
 !sample-pdfs/redacted-results/
 .agent/
 .agents/
-.claude/
+.claude/*
+!.claude/rules/
+!.claude/skills/
+!.claude/settings.json
+.claude/settings.local.json
 .continue/
 .factory/
 .goose/
