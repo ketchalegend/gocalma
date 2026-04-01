@@ -16,33 +16,36 @@ const baseDetection: Detection = {
 
 describe('Redaction Modes', () => {
   describe('mask mode', () => {
-    it('masks each word preserving first character', () => {
+    it('masks each word with random first letter and asterisks', () => {
       const service = new TokenService();
       const text = 'Name: Maria Müller end';
       const result = service.tokenizePage(1, text, [baseDetection], 'mask');
-      expect(result.redactedText).toContain('M****');
-      expect(result.redactedText).toContain('M*****');
+      // Should have two masked words with random first chars + asterisks
+      expect(result.redactedText).toMatch(/[A-Z]\*{4} [A-Z]\*{5}/);
+      // Original text should be gone
+      expect(result.redactedText).not.toContain('Maria');
     });
   });
 
   describe('hash mode', () => {
-    it('produces a hash starting with #', () => {
+    it('produces # characters matching text length', () => {
       const service = new TokenService();
       const text = 'Name: Maria Müller end';
       const result = service.tokenizePage(1, text, [baseDetection], 'hash');
-      expect(result.redactedText).toMatch(/#[0-9a-f]{6}/);
+      // "Maria Müller" is 12 chars → 12 # characters
+      expect(result.redactedText).toContain('############');
     });
 
-    it('produces same hash for same input', () => {
+    it('produces same hash output for same length input', () => {
       const service = new TokenService();
       const text = 'Name: Maria Müller end';
       const det2: Detection = { ...baseDetection, id: '2', start: 6, end: 18 };
       const r1 = service.tokenizePage(1, text, [baseDetection], 'hash');
-      // Same service instance → same salt → same hash
       const r2 = service.tokenizePage(2, text, [det2], 'hash');
-      const hash1 = r1.redactedText.match(/#[0-9a-f]{6}/)![0];
-      const hash2 = r2.redactedText.match(/#[0-9a-f]{6}/)![0];
-      expect(hash1).toBe(hash2);
+      // Same length text → same number of # chars
+      const hash1 = r1.redactedText.match(/#+/)![0];
+      const hash2 = r2.redactedText.match(/#+/)![0];
+      expect(hash1.length).toBe(hash2.length);
     });
   });
 
