@@ -108,3 +108,82 @@ describe('Deny list detection', () => {
     expect(detectDenyListTerms(page, undefined)).toHaveLength(0);
   });
 });
+
+describe('Deny list fuzzy matching', () => {
+  it('matches OCR misread of deny list term (1 char substitution)', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Patient Mart1n Müller was admitted.',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'Martin Müller', type: 'PERSON' as const }];
+    const detections = detectDenyListTerms(page, denyList, { fuzzy: true });
+
+    expect(detections).toHaveLength(1);
+    expect(detections[0].text).toBe('Mart1n Müller');
+    expect(detections[0].confidence).toBeLessThan(0.95);
+    expect(detections[0].explain).toContain('fuzzy');
+  });
+
+  it('does not fuzzy match when fuzzy option is disabled (default)', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Patient Mart1n Müller was admitted.',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'Martin Müller', type: 'PERSON' as const }];
+    const detections = detectDenyListTerms(page, denyList);
+
+    expect(detections).toHaveLength(0);
+  });
+
+  it('does not fuzzy match terms that are too different', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Patient Xxxxxxx Yyyyyy was admitted.',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'Martin Müller', type: 'PERSON' as const }];
+    const detections = detectDenyListTerms(page, denyList, { fuzzy: true });
+
+    expect(detections).toHaveLength(0);
+  });
+
+  it('penalizes confidence based on edit distance', async () => {
+    const { detectDenyListTerms } = await import('../core/pii/detector');
+
+    const page = {
+      page: 1,
+      width: 612,
+      height: 792,
+      text: 'Ref: A8C-12345 in the file',
+      items: [],
+      spans: [],
+    };
+
+    const denyList = [{ term: 'ABC-12345' }];
+    const detections = detectDenyListTerms(page, denyList, { fuzzy: true });
+
+    expect(detections).toHaveLength(1);
+    expect(detections[0].confidence).toBeLessThan(0.95);
+    expect(detections[0].confidence).toBeGreaterThan(0.7);
+  });
+});

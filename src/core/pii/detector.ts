@@ -5,6 +5,7 @@ import type { RegexPattern } from './patterns';
 import { safeExec } from './safe-regex';
 import { adjustConfidence, computeDomainBoosts } from './context-rules';
 import { applyContextScoring } from './context-scoring';
+import { fuzzyMatch } from './fuzzy-match';
 
 interface NERToken {
   entity: string;
@@ -1607,21 +1608,31 @@ export function filterByAllowList(
  * Create detections for every occurrence of deny-list terms in a page's text.
  * Case-insensitive matching. Each match becomes a high-confidence detection.
  */
+export interface DenyListOptions {
+  fuzzy?: boolean;
+}
+
 export function detectDenyListTerms(
   page: ExtractedPage,
   denyList: DenyListEntry[] | undefined,
+  options?: DenyListOptions,
 ): Detection[] {
   if (!denyList || denyList.length === 0) return [];
 
   const detections: Detection[] = [];
+  const useFuzzy = options?.fuzzy ?? false;
+
   for (const entry of denyList) {
     const termLower = entry.term.toLowerCase();
     const textLower = page.text.toLowerCase();
     let searchFrom = 0;
+    let foundExact = false;
 
+    // Exact matching (always runs)
     while (true) {
       const idx = textLower.indexOf(termLower, searchFrom);
       if (idx < 0) break;
+      foundExact = true;
       const matchedText = page.text.slice(idx, idx + entry.term.length);
       detections.push(
         mapMatchToDetection(
@@ -1636,6 +1647,33 @@ export function detectDenyListTerms(
         ),
       );
       searchFrom = idx + entry.term.length;
+    }
+
+    // Fuzzy matching (only if enabled and no exact match was found for this term)
+    if (useFuzzy && !foundExact) {
+      const termLen = entry.term.length;
+      for (let i = 0; i <= page.text.length - termLen; i++) {
+        // Only start at word boundaries
+        if (i > 0 && page.text[i - 1] !== ' ' && page.text[i - 1] !== '\n') continue;
+        const window = page.text.slice(i, i + termLen);
+        const result = fuzzyMatch(window, entry.term);
+        if (result.matched && result.distance > 0) {
+          const confidence = Math.max(0.95 - result.distance * 0.1, 0.75);
+          detections.push(
+            mapMatchToDetection(
+              page,
+              entry.type ?? 'ID_NUMBER',
+              window,
+              i,
+              i + termLen,
+              'context',
+              confidence,
+              `fuzzy matched deny list term (edit distance: ${result.distance}). Confidence: ${confidence.toFixed(2)}`,
+            ),
+          );
+          i += termLen - 1;
+        }
+      }
     }
   }
 
