@@ -6,6 +6,7 @@ import { safeExec } from './safe-regex';
 import { adjustConfidence, computeDomainBoosts } from './context-rules';
 import { applyContextScoring } from './context-scoring';
 import { fuzzyMatch } from './fuzzy-match';
+import { getPreferredExecutionProviders } from '../detection/webgpu';
 
 interface NERToken {
   entity: string;
@@ -1720,6 +1721,12 @@ export class PIIDetector {
     env.allowLocalModels = true;
     env.allowRemoteModels = false;
     env.useBrowserCache = false;
+        // Prefer WebGPU if available, fall back to WASM
+        const providers = getPreferredExecutionProviders();
+        if (typeof env.backends?.onnx !== 'undefined') {
+          env.backends.onnx.executionProviders = providers;
+        }
+        console.log(`[NER] Execution providers: ${providers.join(', ')}`);
     const errors: string[] = [];
     const candidates = this.getNerCandidates(preferred);
 
