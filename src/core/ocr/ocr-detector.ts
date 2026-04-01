@@ -691,6 +691,15 @@ async function pageNeedsOcr(
 ): Promise<boolean> {
   if (extractedPage.text.trim().length === 0) return true;
 
+  // Detect garbled text: if most "words" are very short (1-2 chars),
+  // the text layer is likely decorative/icon glyphs, not real content.
+  const words = extractedPage.text.split(/\s+/).filter(Boolean);
+  const realWords = words.filter(w => w.length >= 3);
+  if (words.length > 5 && realWords.length / words.length < 0.4) {
+    console.log(`[OCR] Page has garbled text (${realWords.length}/${words.length} real words) — routing to OCR`);
+    return true;
+  }
+
   const ops = await pdfPage.getOperatorList();
   const hasImages = ops.fnArray.some((op: number) => IMAGE_OPS.has(op));
   if (!hasImages) return extractedPage.text.length < 120;
@@ -735,7 +744,8 @@ export async function detectOcrDetections(
       console.log(`[OCR] Page ${pageNumber}: needsOcr=${needsOcr}, textLen=${existing.text.trim().length}, items=${existing.items.length}`);
       if (!needsOcr) continue;
 
-      const viewport = page.getViewport({ scale: 2 });
+      // Scale 3 (≈216dpi) for better OCR accuracy on designed documents
+      const viewport = page.getViewport({ scale: 3 });
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.ceil(viewport.width);
@@ -791,6 +801,18 @@ export async function detectOcrDetections(
           }
         }
       }
+      // Clean OCR noise: decorative characters that Tesseract reads from CV/design borders
+      const NOISE_RE = /[|~•·■□▪▫●○◆◇★☆►▸▹→←↑↓]/g;
+      for (const line of lines) {
+        line.text = (line.text ?? '').replace(NOISE_RE, '').replace(/\s+/g, ' ').trim();
+        if (line.words) {
+          for (const w of line.words) {
+            w.text = (w.text ?? '').replace(NOISE_RE, '').trim();
+          }
+          line.words = line.words.filter((w: { text: string }) => w.text.length > 0);
+        }
+      }
+
       console.log(`[OCR] Page ${pageNumber}: Tesseract found ${words.length} words, ${lines.length} lines`);
       if (lines.length > 0) {
         console.log(`[OCR] First 3 lines:`, lines.slice(0, 3).map((l: OcrLine) => l.text));
@@ -799,6 +821,11 @@ export async function detectOcrDetections(
         .map((line) => line.text?.trim() ?? '')
         .filter(Boolean)
         .join('\n');
+
+      // Also clean individual word texts
+      for (const word of words) {
+        word.text = (word.text ?? '').replace(NOISE_RE, '').trim();
+      }
 
       for (const word of words) {
         if (!word.text?.trim()) continue;

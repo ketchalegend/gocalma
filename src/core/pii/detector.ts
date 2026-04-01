@@ -286,6 +286,10 @@ const NON_PII_NER_ORG_WORDS = new Set([
   'european', 'international', 'national', 'regional', 'local',
   'customer', 'service', 'representative', 'manager', 'director', 'assistant',
   'professional', 'experience', 'skills', 'summary', 'objective', 'references',
+  'microsoft', 'office', 'google', 'apple', 'amazon', 'facebook', 'meta',
+  'insurance', 'head', 'retail', 'marketing', 'sales', 'finance', 'operations',
+  'lan', 'wifi', 'software', 'hardware', 'database', 'network',
+  'lighthouse', 'pukeko', 'affiliate', 'program', 'strategies',
 ]);
 
 function nextDetectionId() {

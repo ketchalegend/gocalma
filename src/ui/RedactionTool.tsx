@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Detection, DenyListEntry, ExtractedPdf, KeyFilePayload, PiiType, RedactionMode, RedactionResult } from '../types/domain';
 import { extractPdf } from '../core/pdf/extractor';
 import { deduplicateMergedDetections, filterByAllowList, PIIDetector } from '../core/pii/detector';
@@ -172,12 +172,12 @@ function UnredactPanel() {
 
       {status && (
         <p role="status" className={verified === true ? 'success-msg' : 'info-msg'}>
-          {verified === true && '\u2705 '}{status}
+          {status}
         </p>
       )}
       {error && (
         <p role="alert" className="error-msg">
-          {'\u274C '}{error}
+          {error}
         </p>
       )}
 
@@ -229,22 +229,46 @@ export function RedactionTool() {
   const [globalMode, setGlobalMode] = useState<RedactionMode>('mask');
   const [perTypeMode, setPerTypeMode] = useState<Partial<Record<PiiType, RedactionMode>>>({});
   const [showPerType, setShowPerType] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [showDetectionOptions, setShowDetectionOptions] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
+  const uploadRef = useRef<HTMLLabelElement>(null);
+
+  const toggleGroup = useCallback((type: string) => {
+    setCollapsedGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  }, []);
 
   const selectedDetections = useMemo(
     () => detections.filter((detection) => selected.has(detection.id)),
     [detections, selected],
   );
   const selectedCount = selected.size;
-  
+
   const filteredDetections = useMemo(() => {
     if (!searchFilter) return detections;
-    return detections.filter(detection => 
+    return detections.filter(detection =>
       detection.text.toLowerCase().includes(searchFilter) ||
       detection.type.toLowerCase().includes(searchFilter) ||
       detection.source.toLowerCase().includes(searchFilter) ||
       detection.page.toString().includes(searchFilter)
     );
   }, [detections, searchFilter]);
+
+  const groupedDetections = useMemo(() => {
+    const groups = new Map<string, Detection[]>();
+    const source = searchFilter ? filteredDetections : detections;
+    for (const d of source) {
+      const key = d.type;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(d);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [detections, filteredDetections, searchFilter]);
 
   function resetWorkflow() {
     setStage('upload');
@@ -288,7 +312,7 @@ export function RedactionTool() {
          const parsedDenyList: DenyListEntry[] | undefined = denyListText.trim()
            ? denyListText.split('\n').map(s => s.trim()).filter(Boolean).map(term => ({ term }))
            : undefined;
-         const found = await withTimeout(
+         let found = await withTimeout(
            detector.detect(extracted, {
              useRegex: true,
              useNER: enableNer,
@@ -321,6 +345,39 @@ export function RedactionTool() {
            const msg = ocrErr instanceof Error ? ocrErr.message : String(ocrErr);
            console.error('[OCR] Detection failed:', msg);
            setWarning(`OCR detection failed: ${msg}. Text-based detections still applied.`);
+         }
+       }
+
+       // For pages with no text layer but OCR text, run the main detection
+       // pipeline (regex + NER) on the OCR text so names/emails/phones get found.
+       const ocrPagesWithText = extracted.pages.filter(p => p.text.trim().length === 0 && p.ocrText && p.ocrText.trim().length > 0);
+       if (ocrPagesWithText.length > 0) {
+         setProcessingStep('Running PII detection on OCR text...');
+         const ocrExtracted = {
+           ...extracted,
+           pages: extracted.pages.map(p => {
+             if (p.text.trim().length === 0 && p.ocrText && p.ocrText.trim().length > 0) {
+               return { ...p, text: p.ocrText };
+             }
+             return p;
+           }),
+         };
+         try {
+           const ocrTextDetections = await detector.detect(ocrExtracted, {
+             useRegex: true,
+             useNER: enableNer,
+             requireNER: false,
+             minConfidence,
+             aggressiveLineMode,
+             nerModel,
+             useLocalNerService: false,
+             allowList: parsedAllowList,
+             denyList: parsedDenyList,
+           });
+           console.log(`[OCR+NER] Detected ${ocrTextDetections.length} PII items from OCR text`);
+           found = [...found, ...ocrTextDetections];
+         } catch (err) {
+           console.warn('[OCR+NER] Detection on OCR text failed:', err);
          }
        }
        // Visual detection: faces and signatures
@@ -538,11 +595,25 @@ export function RedactionTool() {
 
               {stage === 'upload' && (
                 <div className="upload-layout">
-                  <label className="file-input file-input-card upload-dropzone">
-                    <span className="file-input-step">Start here</span>
-                    <span className="file-input-title">Upload a source PDF</span>
-                    <span className="file-input-hint">
-                      Works with text PDFs and can also process scanned or phone-captured PDFs locally.
+                  <label
+                    ref={uploadRef}
+                    className={`file-input upload-dropzone${isDragOver ? ' drag-over' : ''}`}
+                    onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
+                    onDragLeave={() => setIsDragOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragOver(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file && file.type === 'application/pdf') void handleUpload(file);
+                    }}
+                  >
+                    <svg className="upload-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M12 16V4m0 0L8 8m4-4l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M20 16v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    <span className="upload-title">Drop a PDF here or click to browse</span>
+                    <span className="upload-hint">
+                      Supports text PDFs, scanned documents, and phone captures
                     </span>
                     <input
                       type="file"
@@ -554,87 +625,105 @@ export function RedactionTool() {
                     />
                   </label>
 
-                   <div className="option-grid">
-                     <label className="toggle-card">
-                       <input
-                         type="checkbox"
-                         checked={enableNer}
-                         onChange={(event) => setEnableNer(event.currentTarget.checked)}
-                       />
-                       <div>
-                         <strong>NER enrichment</strong>
-                         <p>Runs after regex/context detection for a second pass. First local run may download a model.</p>
-                       </div>
-                     </label>
-                      {enableNer && (
-                        <label className="file-input control-stack">
-                          <span className="control-label">NER model</span>
-                          <select
-                            value={nerModel}
-                            onChange={(event) => setNerModel(event.currentTarget.value as 'multilingual-hrl')}
-                          >
-                            <option value="multilingual-hrl">Xenova/bert-base-multilingual-cased-ner-hrl (local /models)</option>
-                          </select>
+                  <button
+                    type="button"
+                    className="options-toggle"
+                    onClick={() => setShowDetectionOptions(!showDetectionOptions)}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                    </svg>
+                    Detection options
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={showDetectionOptions ? 'chevron-open' : ''}>
+                      <path d="M3 5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                  </button>
+
+                  {showDetectionOptions && (
+                    <div className="options-panel">
+                      <div className="option-grid">
+                        <label className="toggle-card">
+                          <input
+                            type="checkbox"
+                            checked={enableNer}
+                            onChange={(event) => setEnableNer(event.currentTarget.checked)}
+                          />
+                          <div>
+                            <strong>NER enrichment</strong>
+                            <p>Second-pass detection via local ML model. First run downloads ~97MB.</p>
+                          </div>
                         </label>
-                      )}
-                     <label className="toggle-card">
-                       <input
-                         type="checkbox"
-                         checked={aggressiveLineMode}
-                         onChange={(event) => setAggressiveLineMode(event.currentTarget.checked)}
-                       />
-                       <div>
-                         <strong>Aggressive privacy mode</strong>
-                         <p>Expand redaction to full lines containing any detected PII.</p>
-                       </div>
-                     </label>
-                     <label className="toggle-card">
-                       <input
-                         type="checkbox"
-                         checked={enableFaceDetection}
-                         onChange={(event) => setEnableFaceDetection(event.currentTarget.checked)}
-                       />
-                       <div>
-                         <strong>Face/photo detection</strong>
-                         <p>Detect and redact photographs that may contain faces.</p>
-                       </div>
-                     </label>
-                     <label className="toggle-card">
-                       <input
-                         type="checkbox"
-                         checked={enableSignatureDetection}
-                         onChange={(event) => setEnableSignatureDetection(event.currentTarget.checked)}
-                       />
-                       <div>
-                         <strong>Signature detection</strong>
-                         <p>Detect handwritten signatures near signature fields.</p>
-                       </div>
-                     </label>
-                   </div>
-                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1rem' }}>
-                     <label className="file-input control-stack">
-                       <span className="control-label">Always redact (deny list)</span>
-                       <textarea
-                         rows={3}
-                         placeholder={"One term per line, e.g.:\nMartin Müller\nABC-12345"}
-                         value={denyListText}
-                         onChange={(e) => { setDenyListText(e.target.value); localStorage.setItem('gocalma:denyList', e.target.value); }}
-                         style={{ resize: 'vertical', minHeight: '3.5rem', fontFamily: 'inherit', fontSize: '0.85rem' }}
-                       />
-                       <span style={{ fontSize: '0.7rem', color: '#888' }}>Force-detect these terms even if auto-detection misses them.</span>
-                     </label>
-                     <label className="file-input control-stack">
-                       <span className="control-label">Never redact (allow list)</span>
-                       <textarea
-                         rows={3}
-                         placeholder={"One term per line, e.g.:\nAcme Corporation\nPublic Info"}
-                         value={allowListText}
-                         onChange={(e) => { setAllowListText(e.target.value); localStorage.setItem('gocalma:allowList', e.target.value); }}
-                         style={{ resize: 'vertical', minHeight: '3.5rem', fontFamily: 'inherit', fontSize: '0.85rem' }}
-                       />
-                       <span style={{ fontSize: '0.7rem', color: '#888' }}>Ignore these terms — they won't be flagged as PII.</span>
-                     </label>
-                   </div>
+                        {enableNer && (
+                          <label className="file-input control-stack">
+                            <span className="control-label">NER model</span>
+                            <select
+                              value={nerModel}
+                              onChange={(event) => setNerModel(event.currentTarget.value as 'multilingual-hrl')}
+                            >
+                              <option value="multilingual-hrl">Xenova/bert-base-multilingual-cased-ner-hrl (local)</option>
+                            </select>
+                          </label>
+                        )}
+                        <label className="toggle-card">
+                          <input
+                            type="checkbox"
+                            checked={aggressiveLineMode}
+                            onChange={(event) => setAggressiveLineMode(event.currentTarget.checked)}
+                          />
+                          <div>
+                            <strong>Aggressive privacy mode</strong>
+                            <p>Expand redaction to full lines containing any detected PII.</p>
+                          </div>
+                        </label>
+                        <label className="toggle-card">
+                          <input
+                            type="checkbox"
+                            checked={enableFaceDetection}
+                            onChange={(event) => setEnableFaceDetection(event.currentTarget.checked)}
+                          />
+                          <div>
+                            <strong>Face/photo detection</strong>
+                            <p>Detect and redact photographs that may contain faces.</p>
+                          </div>
+                        </label>
+                        <label className="toggle-card">
+                          <input
+                            type="checkbox"
+                            checked={enableSignatureDetection}
+                            onChange={(event) => setEnableSignatureDetection(event.currentTarget.checked)}
+                          />
+                          <div>
+                            <strong>Signature detection</strong>
+                            <p>Detect handwritten signatures near signature fields.</p>
+                          </div>
+                        </label>
+                      </div>
+                      <div className="allow-deny-grid">
+                        <label className="file-input control-stack">
+                          <span className="control-label">Always redact (deny list)</span>
+                          <textarea
+                            rows={3}
+                            placeholder={"One term per line, e.g.:\nMartin M\u00fcller\nABC-12345"}
+                            value={denyListText}
+                            onChange={(e) => { setDenyListText(e.target.value); localStorage.setItem('gocalma:denyList', e.target.value); }}
+                            className="list-textarea"
+                          />
+                          <span className="field-hint">Force-detect these terms even if auto-detection misses them.</span>
+                        </label>
+                        <label className="file-input control-stack">
+                          <span className="control-label">Never redact (allow list)</span>
+                          <textarea
+                            rows={3}
+                            placeholder={"One term per line, e.g.:\nAcme Corporation\nPublic Info"}
+                            value={allowListText}
+                            onChange={(e) => { setAllowListText(e.target.value); localStorage.setItem('gocalma:allowList', e.target.value); }}
+                            className="list-textarea"
+                          />
+                          <span className="field-hint">Ignore these terms, they will not be flagged as PII.</span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -660,44 +749,41 @@ export function RedactionTool() {
 
                {stage === 'review' && (
                  <>
-                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-                     <label htmlFor="profile-select" style={{ fontWeight: 600, fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
-                       Compliance profile
-                     </label>
-                     <select
-                       id="profile-select"
-                       value={activeProfile}
-                       onChange={(e) => {
-                         setActiveProfile(e.target.value);
-                         const profile = BUILTIN_PROFILES.find(p => p.id === e.target.value);
-                         if (profile && profile.enabledTypes.length > 0) {
-                           const enabledSet = new Set(profile.enabledTypes);
-                           setSelected(new Set(detections.filter(d => enabledSet.has(d.type)).map(d => d.id)));
-                         } else {
-                           setSelected(new Set(detections.map(d => d.id)));
-                         }
-                         if (profile) {
-                           setGlobalMode(profile.defaultMode);
-                           setPerTypeMode(profile.perTypeMode ?? {});
-                         }
-                       }}
-                       style={{ flex: 1, padding: '0.5rem', borderRadius: '6px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.85rem' }}
-                     >
-                       {BUILTIN_PROFILES.map(p => (
-                         <option key={p.id} value={p.id}>{p.name} — {p.description}</option>
-                       ))}
-                     </select>
-                   </div>
-                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                       <label htmlFor="mode-select" style={{ fontWeight: 600, fontSize: '0.85rem', whiteSpace: 'nowrap' }}>
-                         Redaction mode
-                       </label>
+                   {/* Review controls */}
+                   <div className="review-controls">
+                     <div className="review-control-row">
+                       <label htmlFor="profile-select" className="control-label-inline">Compliance profile</label>
+                       <select
+                         id="profile-select"
+                         className="review-select"
+                         value={activeProfile}
+                         onChange={(e) => {
+                           setActiveProfile(e.target.value);
+                           const profile = BUILTIN_PROFILES.find(p => p.id === e.target.value);
+                           if (profile && profile.enabledTypes.length > 0) {
+                             const enabledSet = new Set(profile.enabledTypes);
+                             setSelected(new Set(detections.filter(d => enabledSet.has(d.type)).map(d => d.id)));
+                           } else {
+                             setSelected(new Set(detections.map(d => d.id)));
+                           }
+                           if (profile) {
+                             setGlobalMode(profile.defaultMode);
+                             setPerTypeMode(profile.perTypeMode ?? {});
+                           }
+                         }}
+                       >
+                         {BUILTIN_PROFILES.map(p => (
+                           <option key={p.id} value={p.id}>{p.name} — {p.description}</option>
+                         ))}
+                       </select>
+                     </div>
+                     <div className="review-control-row">
+                       <label htmlFor="mode-select" className="control-label-inline">Redaction mode</label>
                        <select
                          id="mode-select"
+                         className="review-select"
                          value={globalMode}
                          onChange={(e) => setGlobalMode(e.target.value as RedactionMode)}
-                         style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.85rem' }}
                        >
                          <option value="redact">Redact — black box + token</option>
                          <option value="mask">Mask — J**** S****</option>
@@ -705,28 +791,25 @@ export function RedactionTool() {
                          <option value="highlight">Highlight — mark only</option>
                          <option value="synthesize">Synthesize — fake data</option>
                        </select>
+                       <button
+                         type="button"
+                         className="secondary-btn btn-sm"
+                         onClick={() => setShowPerType(!showPerType)}
+                       >
+                         {showPerType ? 'Hide overrides' : 'Per-type overrides'}
+                       </button>
                      </div>
-                     <button
-                       type="button"
-                       className="secondary-btn"
-                       onClick={() => setShowPerType(!showPerType)}
-                       style={{ fontSize: '0.8rem', padding: '0.4rem 0.75rem' }}
-                     >
-                       {showPerType ? 'Hide' : 'Per-type overrides'}
-                     </button>
                    </div>
+
                    {showPerType && (() => {
                      const detectedTypes = [...new Set(detections.map(d => d.type))].sort();
                      return (
-                       <div style={{
-                         display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.5rem',
-                         marginBottom: '1rem', padding: '0.75rem', borderRadius: '8px',
-                         background: 'rgba(255,255,255,0.03)', border: '1px solid #333',
-                       }}>
+                       <div className="type-overrides-grid">
                          {detectedTypes.map(type => (
-                           <div key={type} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                             <span style={{ fontSize: '0.8rem', minWidth: '120px', color: '#ccc' }}>{type.replace(/_/g, ' ')}</span>
+                           <div key={type} className="type-override-row">
+                             <span className="type-override-label">{type.replace(/_/g, ' ')}</span>
                              <select
+                               className="review-select review-select-sm"
                                value={perTypeMode[type] ?? ''}
                                onChange={(e) => {
                                  setPerTypeMode(prev => {
@@ -735,7 +818,6 @@ export function RedactionTool() {
                                    return next;
                                  });
                                }}
-                               style={{ flex: 1, padding: '0.3rem', borderRadius: '4px', border: '1px solid #555', background: '#1a1a1a', color: '#e0e0e0', fontSize: '0.8rem' }}
                              >
                                <option value="">Default ({globalMode})</option>
                                <option value="redact">Redact</option>
@@ -749,82 +831,47 @@ export function RedactionTool() {
                        </div>
                      );
                    })()}
-                   {detections.length > 0 && (
-                     <div className="privacy-score-badge" style={{
-                       display: 'flex', alignItems: 'center', gap: '0.75rem',
-                       padding: '0.75rem 1rem', marginBottom: '1rem',
-                       borderRadius: '8px', cursor: 'pointer',
-                       background: privacyScore.level === 'clean' ? '#e8f5e9' :
-                         privacyScore.level === 'low' ? '#e3f2fd' :
-                         privacyScore.level === 'medium' ? '#fff3e0' :
-                         privacyScore.level === 'high' ? '#fbe9e7' : '#ffebee',
-                       border: `1px solid ${
-                         privacyScore.level === 'clean' ? '#a5d6a7' :
-                         privacyScore.level === 'low' ? '#90caf9' :
-                         privacyScore.level === 'medium' ? '#ffcc80' :
-                         privacyScore.level === 'high' ? '#ef9a9a' : '#e57373'
-                       }`,
-                     }} onClick={() => setShowScoreBreakdown(v => !v)}>
-                      {(() => {
-                        const accentColor =
-                          privacyScore.level === 'clean' ? '#2e7d32' :
-                          privacyScore.level === 'low' ? '#1565c0' :
-                          privacyScore.level === 'medium' ? '#e65100' :
-                          privacyScore.level === 'high' ? '#c62828' : '#b71c1c';
-                        const bodyColor =
-                          privacyScore.level === 'medium' ? '#5d4037' : '#3b2f2f';
 
-                        return (
-                          <>
-                       <span style={{
-                         fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums',
-                         color: accentColor,
-                       }}>{privacyScore.score}</span>
-                       <div style={{ flex: 1 }}>
-                         <div style={{
-                           fontWeight: 700,
-                           textTransform: 'uppercase',
-                           fontSize: '0.75rem',
-                           letterSpacing: '0.05em',
-                           color: accentColor,
-                         }}>
-                           Privacy Risk: {privacyScore.level}
-                         </div>
-                         <div style={{ fontSize: '0.8rem', color: bodyColor, marginTop: '2px' }}>
+                   {/* Privacy score badge — dark theme */}
+                   {detections.length > 0 && (
+                     <button
+                       type="button"
+                       className={`privacy-badge privacy-badge-${privacyScore.level}`}
+                       onClick={() => setShowScoreBreakdown(v => !v)}
+                     >
+                       <span className="privacy-badge-score">{privacyScore.score}</span>
+                       <div className="privacy-badge-info">
+                         <span className="privacy-badge-level">Privacy Risk: {privacyScore.level}</span>
+                         <span className="privacy-badge-detail">
                            {detections.length} PII candidates detected. Click to {showScoreBreakdown ? 'hide' : 'show'} breakdown.
-                         </div>
+                         </span>
                        </div>
-                          </>
-                        );
-                      })()}
-                     </div>
+                     </button>
                    )}
                    {showScoreBreakdown && detections.length > 0 && (
-                     <div style={{
-                       padding: '0.5rem 1rem', marginBottom: '1rem',
-                       background: '#f5f5f5', borderRadius: '6px', fontSize: '0.85rem',
-                       color: '#222',
-                     }}>
-                       <div style={{ fontWeight: 600, marginBottom: '0.25rem', color: '#222' }}>Detection breakdown</div>
+                     <div className="score-breakdown">
+                       <div className="score-breakdown-title">Detection breakdown</div>
                        {Object.entries(privacyScore.breakdown.byType)
                          .sort(([, a], [, b]) => (b ?? 0) - (a ?? 0))
                          .map(([type, count]) => (
-                           <div key={type} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0' }}>
+                           <div key={type} className="score-breakdown-row">
                              <span>{type.replace(/_/g, ' ')}</span>
-                             <span style={{ fontWeight: 600 }}>{count}</span>
+                             <span className="score-breakdown-count">{count}</span>
                            </div>
                          ))}
-                       <div style={{ marginTop: '0.5rem', borderTop: '1px solid #ddd', paddingTop: '0.25rem', color: '#888' }}>
+                       <div className="score-breakdown-footer">
                          Confidence: {privacyScore.breakdown.byConfidence.high} high,{' '}
                          {privacyScore.breakdown.byConfidence.medium} medium,{' '}
                          {privacyScore.breakdown.byConfidence.low} low
                        </div>
                      </div>
                    )}
+
+                   {/* Detection results — grouped table */}
                    <div className="review-header">
                      <div>
                        <h3>Review detections</h3>
-                       <p>{detections.length} candidates found. {selectedCount} currently selected for redaction before export.</p>
+                       <p>{detections.length} candidates found. {selectedCount} selected for redaction.</p>
                      </div>
                      <div className="actions">
                        <button
@@ -838,57 +885,117 @@ export function RedactionTool() {
                        </button>
                      </div>
                    </div>
-                   <div className="file-input control-stack" style={{ margin: '1rem 0' }}>
+
+                   <div className="file-input control-stack detection-filter">
                      <span className="control-label">Filter detections</span>
                      <input
                        type="text"
                        placeholder="Search by text, type, or source..."
-                       className="search-input"
                        onChange={(e) => setSearchFilter(e.target.value.toLowerCase())}
                      />
                    </div>
-                   <div className="detection-grid">
-                     {filteredDetections.map((detection) => (
-                       <div key={detection.id} className="detection-card">
-                         <input
-                           id={`detection-${detection.id}`}
-                           type="checkbox"
-                           checked={selected.has(detection.id)}
-                           onChange={(event) => {
-                             const isChecked = event.target.checked;
-                             setSelected((current) => {
-                               const next = new Set(current);
-                               if (isChecked) next.add(detection.id);
-                               else next.delete(detection.id);
-                               return next;
-                             });
-                           }}
-                         />
-                         <label htmlFor={`detection-${detection.id}`} className="detection-card-body">
-                           <div className="detection-topline">
-                             <strong>{detection.type}</strong>
-                             <span className={`confidence-pill confidence-${detection.confidence >= 0.9 ? 'high' : detection.confidence >= 0.75 ? 'mid' : 'low'}`}>
-                               conf {detection.confidence.toFixed(2)}
-                             </span>
-                           </div>
-                           <span className="detection-text">{detection.text}</span>
-                           <small>
-                             page {detection.page} · {detection.source}
-                           </small>
-                           {detection.explain && (
-                             <div style={{ fontSize: '0.7rem', color: '#888', marginTop: '2px', fontStyle: 'italic' }}>
-                               {detection.explain}
-                             </div>
-                           )}
-                         </label>
+
+                   {detections.length === 0 ? (
+                     <div className="empty-state">
+                       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                         <path d="M9 12l2 2 4-4" stroke="var(--ok)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                         <circle cx="12" cy="12" r="10" stroke="var(--ok)" strokeWidth="1.5"/>
+                       </svg>
+                       <strong>No PII detected in this document</strong>
+                       <p>Your file appears clean. You can still export a metadata-scrubbed copy for added safety.</p>
+                       <div className="actions">
+                         <button type="button" onClick={() => void handleGenerate()}>
+                           Export clean copy
+                         </button>
+                         <button type="button" className="secondary-btn" onClick={resetWorkflow}>
+                           Re-run with different settings
+                         </button>
                        </div>
-                     ))}
-                   </div>
-                   <div className="actions">
-                     <button type="button" onClick={() => void handleGenerate()}>
-                       Generate redacted outputs
-                     </button>
-                   </div>
+                     </div>
+                   ) : (
+                     <div className="detection-table">
+                       {groupedDetections.map(([type, items]) => {
+                         const isCollapsed = collapsedGroups.has(type);
+                         const groupIds = items.map(d => d.id);
+                         const allSelected = groupIds.every(id => selected.has(id));
+                         const noneSelected = groupIds.every(id => !selected.has(id));
+                         return (
+                           <div key={type} className="detection-group">
+                             <button
+                               type="button"
+                               className="detection-group-header"
+                               onClick={() => toggleGroup(type)}
+                             >
+                               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={isCollapsed ? '' : 'chevron-open'}>
+                                 <path d="M3 5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                               </svg>
+                               <span className="detection-group-type">{type.replace(/_/g, ' ')}</span>
+                               <span className="detection-group-count">{items.length}</span>
+                               <span className="detection-group-actions" onClick={(e) => e.stopPropagation()}>
+                                 <button
+                                   type="button"
+                                   className={`btn-link${allSelected ? ' active' : ''}`}
+                                   onClick={() => {
+                                     setSelected(prev => {
+                                       const next = new Set(prev);
+                                       if (allSelected) groupIds.forEach(id => next.delete(id));
+                                       else groupIds.forEach(id => next.add(id));
+                                       return next;
+                                     });
+                                   }}
+                                 >
+                                   {allSelected ? 'Deselect all' : noneSelected ? 'Select all' : 'Select all'}
+                                 </button>
+                               </span>
+                             </button>
+                             {!isCollapsed && (
+                               <div className="detection-group-items">
+                                 {items.map((detection, idx) => (
+                                   <label
+                                     key={detection.id}
+                                     htmlFor={`det-${detection.id}`}
+                                     className={`detection-row${idx % 2 === 1 ? ' detection-row-alt' : ''}`}
+                                   >
+                                     <input
+                                       id={`det-${detection.id}`}
+                                       type="checkbox"
+                                       checked={selected.has(detection.id)}
+                                       onChange={(event) => {
+                                         const isChecked = event.target.checked;
+                                         setSelected((current) => {
+                                           const next = new Set(current);
+                                           if (isChecked) next.add(detection.id);
+                                           else next.delete(detection.id);
+                                           return next;
+                                         });
+                                       }}
+                                     />
+                                     <span className="detection-row-text">{detection.text}</span>
+                                     <span className={`confidence-pill confidence-${detection.confidence >= 0.9 ? 'high' : detection.confidence >= 0.75 ? 'mid' : 'low'}`}>
+                                       {detection.confidence.toFixed(2)}
+                                     </span>
+                                     <span className="detection-row-meta">p.{detection.page}</span>
+                                     <span className="detection-row-source">{detection.source}</span>
+                                     {detection.explain && (
+                                       <span className="detection-row-explain" title={detection.explain}>?</span>
+                                     )}
+                                   </label>
+                                 ))}
+                               </div>
+                             )}
+                           </div>
+                         );
+                       })}
+                     </div>
+                   )}
+
+                   {detections.length > 0 && (
+                     <div className="actions">
+                       <button type="button" onClick={() => void handleGenerate()}>
+                         Generate redacted outputs
+                       </button>
+                     </div>
+                   )}
                  </>
                )}
 
