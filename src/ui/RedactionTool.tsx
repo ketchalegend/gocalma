@@ -374,8 +374,28 @@ export function RedactionTool() {
              allowList: parsedAllowList,
              denyList: parsedDenyList,
            });
-           console.log(`[OCR+NER] Detected ${ocrTextDetections.length} PII items from OCR text`);
-           found = [...found, ...ocrTextDetections];
+           // Map NER detections back to OCR word bboxes and mark as 'ocr' source
+           // so the pixel-level redaction pipeline handles them correctly.
+           const ocrMapped: Detection[] = [];
+           for (const det of ocrTextDetections) {
+             const page = extracted.pages[det.page - 1];
+             if (!page?.ocrWords) { ocrMapped.push(det); continue; }
+             // Find OCR word(s) matching this detection text
+             const detWords = det.text.toLowerCase().split(/\s+/);
+             for (const ocrWord of page.ocrWords) {
+               if (detWords.some(dw => ocrWord.text.toLowerCase() === dw) ||
+                   ocrWord.text.toLowerCase().includes(det.text.toLowerCase()) ||
+                   det.text.toLowerCase().includes(ocrWord.text.toLowerCase())) {
+                 ocrMapped.push({
+                   ...det,
+                   bbox: ocrWord.bbox,
+                   source: 'ocr',
+                 });
+               }
+             }
+           }
+           console.log(`[OCR+NER] Detected ${ocrMapped.length} PII items from OCR text (bbox-mapped)`);
+           ocrFound = [...ocrFound, ...ocrMapped];
          } catch (err) {
            console.warn('[OCR+NER] Detection on OCR text failed:', err);
          }
@@ -918,36 +938,36 @@ export function RedactionTool() {
                          const isCollapsed = collapsedGroups.has(type);
                          const groupIds = items.map(d => d.id);
                          const allSelected = groupIds.every(id => selected.has(id));
-                         const noneSelected = groupIds.every(id => !selected.has(id));
                          return (
                            <div key={type} className="detection-group">
-                             <button
-                               type="button"
-                               className="detection-group-header"
-                               onClick={() => toggleGroup(type)}
-                             >
-                               <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={isCollapsed ? '' : 'chevron-open'}>
-                                 <path d="M3 5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                               </svg>
-                               <span className="detection-group-type">{type.replace(/_/g, ' ')}</span>
-                               <span className="detection-group-count">{items.length}</span>
-                               <span className="detection-group-actions" onClick={(e) => e.stopPropagation()}>
-                                 <button
-                                   type="button"
-                                   className={`btn-link${allSelected ? ' active' : ''}`}
-                                   onClick={() => {
-                                     setSelected(prev => {
-                                       const next = new Set(prev);
-                                       if (allSelected) groupIds.forEach(id => next.delete(id));
-                                       else groupIds.forEach(id => next.add(id));
-                                       return next;
-                                     });
-                                   }}
-                                 >
-                                   {allSelected ? 'Deselect all' : noneSelected ? 'Select all' : 'Select all'}
-                                 </button>
-                               </span>
-                             </button>
+                             <div className="detection-group-header" role="group">
+                               <button
+                                 type="button"
+                                 className="detection-group-toggle"
+                                 onClick={() => toggleGroup(type)}
+                                 aria-expanded={!isCollapsed}
+                               >
+                                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={isCollapsed ? '' : 'chevron-open'}>
+                                   <path d="M3 5l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                 </svg>
+                                 <span className="detection-group-type">{type.replace(/_/g, ' ')}</span>
+                                 <span className="detection-group-count">{items.length}</span>
+                               </button>
+                               <button
+                                 type="button"
+                                 className={`btn-link${allSelected ? ' active' : ''}`}
+                                 onClick={() => {
+                                   setSelected(prev => {
+                                     const next = new Set(prev);
+                                     if (allSelected) groupIds.forEach(id => next.delete(id));
+                                     else groupIds.forEach(id => next.add(id));
+                                     return next;
+                                   });
+                                 }}
+                               >
+                                 {allSelected ? 'Deselect all' : 'Select all'}
+                               </button>
+                             </div>
                              {!isCollapsed && (
                                <div className="detection-group-items">
                                  {items.map((detection, idx) => (

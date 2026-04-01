@@ -175,12 +175,18 @@ export interface PageCharSpan {
   item: PageTextItem;
 }
 
+export interface OcrWordPosition {
+  text: string;
+  bbox: BoundingBox;
+}
+
 export interface ExtractedPage {
   page: number;
   width: number;
   height: number;
   text: string;
   ocrText?: string;
+  ocrWords?: OcrWordPosition[];
   items: PageTextItem[];
   spans: PageCharSpan[];
 }

@@ -822,6 +822,15 @@ export async function detectOcrDetections(
         .filter(Boolean)
         .join('\n');
 
+      // Save OCR word positions so NER detections on OCR text can get bboxes
+      existing.ocrWords = words
+        .filter((w: OcrWord) => w.text && w.text.trim().length > 0 && w.bbox)
+        .map((w: OcrWord) => ({
+          text: (w.text ?? '').replace(NOISE_RE, '').trim(),
+          bbox: createBBoxFromOcrBbox(w.bbox, existing.width, existing.height, canvas.width, canvas.height),
+        }))
+        .filter((w: { text: string }) => w.text.length > 0);
+
       // Also clean individual word texts
       for (const word of words) {
         word.text = (word.text ?? '').replace(NOISE_RE, '').trim();
