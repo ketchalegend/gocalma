@@ -9,6 +9,8 @@ export interface RegexPattern {
   contextKeywords?: string[];
   /** How many characters before/after the match to search for contextKeywords. Default: 200. */
   contextWindowChars?: number;
+  /** Multi-pass priority: 1 = highest (validated), 2 = medium (contextual), 3 = lowest (generic). Default: 2. */
+  priority?: 1 | 2 | 3;
 }
 
 /**
@@ -46,11 +48,12 @@ const SWISS_CITIES = new Set([
 ]);
 
 export const REGEX_PATTERNS: RegexPattern[] = [
-  { type: 'EMAIL', pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
+  { type: 'EMAIL', pattern: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, priority: 1 },
   {
     type: 'IBAN',
     pattern: /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/g,
     baseConfidence: 0.80,
+    priority: 1,
     validate: (match: string) => {
       // Inline MOD-97: boost confidence if checksum passes, keep at base if not
       const compact = match.replace(/\s+/g, '').toUpperCase();
@@ -72,20 +75,30 @@ export const REGEX_PATTERNS: RegexPattern[] = [
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+\d{1,3}|00\d{1,3}|0\d{1,4})[\s()./-]*\d(?:[\d\s()./-]{6,}\d)(?!\w)/g,
     baseConfidence: 0.75,
+    priority: 2,
     validate: (match: string) => {
       if (/^\+\d{1,3}/.test(match.trim())) return 0.90;
       return -1; // keep at base confidence
     },
   },
-  { type: 'AVS_NUMBER', pattern: /\b756[.\s]\d{4}[.\s]\d{4}[.\s]\d{2}\b/g },
+  { type: 'AVS_NUMBER', pattern: /\b756[.\s]\d{4}[.\s]\d{4}[.\s]\d{2}\b/g, priority: 1 },
   {
     type: 'ADDRESS',
     pattern:
       /\b[A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ''.-]{2,}\s*(?:str\.?|straße|strasse|weg|gasse|allee|platz|street|st\.|road|rd\.|avenue|ave\.)\s?\d{1,4}[a-zA-Z]?\b/giu,
+    priority: 2,
+  },
+  // Romance-language addresses: Via/Rue/Calle + street name + number
+  {
+    type: 'ADDRESS',
+    pattern:
+      /\b(?:via|viale|corso|piazza|piazzale|vicolo|rue|chemin|boulevard|blvd\.?|calle|carrer|avenida|camino|paseo)\s+[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ''.-]{2,}(?:\s+[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ''.-]{2,}){0,3}\s+(?:n[o.]?\s*)?\d{1,4}[a-zA-Z]?\b/giu,
+    priority: 2,
   },
   {
     type: 'ADDRESS',
     pattern: /\b(\d{4})\s+([A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]{2,}(?:[.\s-][A-ZÀ-ÖØ-Ý]?[a-zà-öø-ÿ]+)*)\b/gu,
+    priority: 1,
     validate: (match: string) => {
       const cityPart = match.replace(/^\d{4}\s+/, '').toLowerCase();
       // Known Swiss city — accept with high confidence
@@ -96,17 +109,19 @@ export const REGEX_PATTERNS: RegexPattern[] = [
       return null;
     },
   },
-  { type: 'PATIENT_ID', pattern: /\bPT-\d{6,10}\b/g },
-  { type: 'INSURANCE_NUMBER', pattern: /\b(?:HC|KV)-[A-Z]{2}-\d{3}-\d{3}-\d{3}\b/g },
+  { type: 'PATIENT_ID', pattern: /\bPT-\d{6,10}\b/g, priority: 1 },
+  { type: 'INSURANCE_NUMBER', pattern: /\b(?:HC|KV)-[A-Z]{2}-\d{3}-\d{3}-\d{3}\b/g, priority: 1 },
   {
     type: 'ID_NUMBER',
     pattern:
       /\b(?:CLM|TCK)-[A-Z0-9-]{6,}\b|\bCH[-/][A-Z]{3}[-/]\d{4}[-/]\d{6}[-/]?[A-Z]{2}\b|\bSCAN-[A-Z]{3}-\d{4}-\d{2}-\d{5}\b/g,
+    priority: 1,
   },
   // Credit card numbers (Visa, MC, Amex, Discover) with Luhn validation
   {
     type: 'CREDIT_CARD',
     pattern: /\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))[\s.-]?\d{4}[\s.-]?\d{4}[\s.-]?\d{1,4}\b/g,
+    priority: 1,
     validate: (match: string) => {
       // Only accept credit cards that pass Luhn checksum
       return luhnCheck(match) ? 0.95 : null;
@@ -117,17 +132,20 @@ export const REGEX_PATTERNS: RegexPattern[] = [
     type: 'CREDIT_CARD',
     pattern: /\*{4}\s?\*{4}\s?\*{4}\s?\d{4}/g,
     baseConfidence: 0.85,
+    priority: 2,
   },
   // IPv4 addresses
   {
     type: 'IP_ADDRESS',
     pattern: /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/g,
     baseConfidence: 0.90,
+    priority: 2,
   },
   // Date of birth: DD.MM.YYYY, DD/MM/YYYY, YYYY-MM-DD
   {
     type: 'DATE_OF_BIRTH',
     pattern: /\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})\b/g,
+    priority: 3,
     validate: (match: string) => {
       // Extract year and reject implausible birth dates
       const parts = match.split(/[./-]/);
@@ -145,6 +163,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   // German written dates: 14. Juli 1991, 3. März 2024
   {
     type: 'DATE_OF_BIRTH',
+    priority: 3,
     pattern: /\b\d{1,2}\.\s?(?:Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|January|February|March|May|June|July|October|December|janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\s?\d{4}\b/giu,
     baseConfidence: 0.70,
   },
@@ -153,6 +172,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
     type: 'ID_NUMBER',
     pattern: /\b(?:Zugangscode|Zugangs-Code|Access[\s-]?Code)[:\s]+([A-Z0-9]{6,20})\b/gi,
     baseConfidence: 0.90,
+    priority: 2,
   },
 
   // === European ID validators (Phase 2) ===
@@ -161,6 +181,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'FRENCH_NIR',
     pattern: /\b[12]\d{2}(?:0[1-9]|1[0-2]|[2-9]\d)(?:0[1-9]|[1-8]\d|9[0-5]|2[AB])\d{3}\d{3}\d{2}\b/g,
+    priority: 1,
     validate: (match: string) => {
       const clean = match.replace(/\s/g, '').toUpperCase();
       if (clean.length !== 15) return null;
@@ -178,6 +199,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'ITALIAN_CF',
     pattern: /\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b/gi,
+    priority: 1,
     validate: (match: string) => {
       const cf = match.toUpperCase();
       if (cf.length !== 16) return null;
@@ -206,6 +228,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'SPANISH_DNI',
     pattern: /\b\d{8}[A-Z]\b/g,
+    priority: 1,
     validate: (match: string) => {
       const clean = match.toUpperCase();
       if (clean.length !== 9) return null;
@@ -218,6 +241,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'UK_NINO',
     pattern: /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/gi,
+    priority: 1,
     validate: (match: string) => {
       const clean = match.replace(/\s/g, '').toUpperCase();
       if (clean.length !== 9) return null;
@@ -236,6 +260,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'DUTCH_BSN',
     pattern: /\b\d{9}\b/g,
+    priority: 1,
     contextKeywords: ['BSN', 'burgerservicenummer', 'sofinummer', 'burger service'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
@@ -250,6 +275,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'UK_NHS',
     pattern: /\b\d{3}\s?\d{3}\s?\d{4}\b/g,
+    priority: 1,
     contextKeywords: ['NHS', 'National Health', 'health number', 'NHS number'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
@@ -267,6 +293,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'GERMAN_STEUER_ID',
     pattern: /\b\d{11}\b/g,
+    priority: 1,
     contextKeywords: ['Steuer', 'IdNr', 'Identifikationsnummer', 'Steuer-ID', 'steuerliche'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
@@ -286,6 +313,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'BELGIAN_NN',
     pattern: /\b\d{2}[.\-]?\d{2}[.\-]?\d{2}[.\-]?\d{3}[.\-]?\d{2}\b/g,
+    priority: 1,
     contextKeywords: ['rijksregister', 'registre national', 'national number', 'nationalnummer'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
@@ -302,6 +330,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'PORTUGUESE_NIF',
     pattern: /\b\d{9}\b/g,
+    priority: 1,
     contextKeywords: ['NIF', 'contribuinte', 'fiscal'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');
@@ -318,6 +347,7 @@ export const REGEX_PATTERNS: RegexPattern[] = [
   {
     type: 'AUSTRIAN_SVNR',
     pattern: /\b\d{10}\b/g,
+    priority: 1,
     contextKeywords: ['Sozialversicherung', 'SVNr', 'Versicherungsnummer', 'SV-Nummer'],
     validate: (match: string) => {
       const d = match.replace(/\D/g, '');

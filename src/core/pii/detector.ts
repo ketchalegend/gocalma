@@ -1,7 +1,9 @@
 import { env, pipeline } from '@xenova/transformers';
 import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType, DenyListEntry } from '../../types/domain';
 import { REGEX_PATTERNS } from './patterns';
+import type { RegexPattern } from './patterns';
 import { safeExec } from './safe-regex';
+import { adjustConfidence, computeDomainBoosts } from './context-rules';
 
 interface NERToken {
   entity: string;
@@ -336,13 +338,13 @@ const CONTEXT_RULES: ContextRule[] = [
   {
     type: 'PERSON',
     pattern:
-      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}(?:\s+[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}){1,2})/giu,
+      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:[ \t]+(?!(?:address|adresse|date|datum|phone|telefon|email|iban|ahv|avs|no|nr)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,2})/giu,
     valueGroup: 2,
   },
   {
     type: 'PERSON',
     pattern:
-      /\b(empf[aä]nger|recipient|kontoinhaber|account holder|titulaire du compte|intestatario)\b\s*[:-]?\s*((?:(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+)?[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}(?:\s*,?\s*[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}){1,4})/giu,
+      /\b(empf[aä]nger|recipient|kontoinhaber|account holder|titulaire du compte|intestatario)\b\s*[:-]?\s*((?:(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+)?(?!(?:name|address|adresse|date|datum|phone|telefon|tel|email|e-mail|iban|ahv|avs|no|nr|numéro|numero)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:\s*,?\s*(?!(?:name|address|adresse|date|datum|phone|telefon|tel|email|e-mail|iban|ahv|avs|no|nr|numéro|numero)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,4})/giu,
     valueGroup: 2,
   },
   {
@@ -1654,40 +1656,81 @@ export class PIIDetector {
         const declarationTable = detectDeclarationTableRows(page);
         pageDetections.push(...declarationTable.detections);
 
-        for (const regexRule of REGEX_PATTERNS) {
-          const regex = new RegExp(regexRule.pattern.source, regexRule.pattern.flags);
-          const matches = safeExec(regex, page.text);
+        // Multi-pass detection: run patterns by priority (1=highest, 2=medium, 3=lowest)
+        // with range locking to prevent lower-priority patterns from overlapping
+        const domainBoosts = computeDomainBoosts(page.text);
+        const lockedRanges: Array<{ start: number; end: number }> = [];
 
-          for (const match of matches) {
-            // Context-gating: skip match if required keywords are not nearby
-            if (regexRule.contextKeywords && regexRule.contextKeywords.length > 0) {
-              const windowSize = regexRule.contextWindowChars ?? 200;
-              const start = Math.max(0, match.index - windowSize);
-              const end = Math.min(page.text.length, match.index + match[0].length + windowSize);
-              const window = page.text.slice(start, end).toLowerCase();
-              const hasKeyword = regexRule.contextKeywords.some(kw => window.includes(kw.toLowerCase()));
-              if (!hasKeyword) continue;
-            }
+        const isRangeLocked = (start: number, end: number): boolean => {
+          for (const locked of lockedRanges) {
+            // Overlap: the new range intersects an already-locked range
+            if (start < locked.end && end > locked.start) return true;
+          }
+          return false;
+        };
 
-            let confidence = regexRule.baseConfidence ?? 1;
-            if (regexRule.validate) {
-              const validated = regexRule.validate(match[0]);
-              if (validated === null) {
-                // null means "not validated" — keep at base confidence if set, skip otherwise
-                if (regexRule.baseConfidence !== undefined) {
-                  // Keep with base confidence
-                } else {
-                  continue;
-                }
-              } else if (validated === -1) {
-                // -1 means keep with base confidence (no adjustment)
-              } else {
-                confidence = validated;
+        // Group patterns by priority
+        const passPriorities: Array<1 | 2 | 3> = [1, 2, 3];
+        const patternsByPriority = new Map<number, RegexPattern[]>();
+        for (const rule of REGEX_PATTERNS) {
+          const p = rule.priority ?? 2;
+          if (!patternsByPriority.has(p)) patternsByPriority.set(p, []);
+          patternsByPriority.get(p)!.push(rule);
+        }
+
+        for (const priority of passPriorities) {
+          const patterns = patternsByPriority.get(priority);
+          if (!patterns) continue;
+
+          for (const regexRule of patterns) {
+            const regex = new RegExp(regexRule.pattern.source, regexRule.pattern.flags);
+            const matches = safeExec(regex, page.text);
+
+            for (const match of matches) {
+              const matchStart = match.index;
+              const matchEnd = match.index + match[0].length;
+
+              // Range locking: skip if this range is already claimed by a higher-priority pattern
+              if (isRangeLocked(matchStart, matchEnd)) continue;
+
+              // Context-gating: skip match if required keywords are not nearby
+              if (regexRule.contextKeywords && regexRule.contextKeywords.length > 0) {
+                const windowSize = regexRule.contextWindowChars ?? 200;
+                const ctxStart = Math.max(0, matchStart - windowSize);
+                const ctxEnd = Math.min(page.text.length, matchEnd + windowSize);
+                const window = page.text.slice(ctxStart, ctxEnd).toLowerCase();
+                const hasKeyword = regexRule.contextKeywords.some(kw => window.includes(kw.toLowerCase()));
+                if (!hasKeyword) continue;
               }
+
+              let confidence = regexRule.baseConfidence ?? 1;
+              if (regexRule.validate) {
+                const validated = regexRule.validate(match[0]);
+                if (validated === null) {
+                  if (regexRule.baseConfidence !== undefined) {
+                    // Keep with base confidence
+                  } else {
+                    continue;
+                  }
+                } else if (validated === -1) {
+                  // -1 means keep with base confidence (no adjustment)
+                } else {
+                  confidence = validated;
+                }
+              }
+
+              // Proximity-based context adjustment
+              confidence = adjustConfidence(
+                regexRule.type, confidence, page.text, matchStart, matchEnd, domainBoosts,
+              );
+
+              pageDetections.push(
+                mapMatchToDetection(page, regexRule.type, match[0], matchStart, matchEnd, 'regex', confidence),
+              );
+
+              // Lock this range so lower-priority patterns can't overlap
+              lockedRanges.push({ start: matchStart, end: matchEnd });
             }
-            pageDetections.push(
-              mapMatchToDetection(page, regexRule.type, match[0], match.index, match.index + match[0].length, 'regex', confidence),
-            );
           }
         }
       }
