@@ -285,6 +285,9 @@ export async function applyOcrOverlayRedactions(
   redactedPdfBytes: Uint8Array,
   ocrDetections: Detection[],
   pdf?: ExtractedPdf,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ): Promise<Uint8Array> {
   if (ocrDetections.length === 0) return redactedPdfBytes;
 
@@ -307,19 +310,26 @@ export async function applyOcrOverlayRedactions(
         group.pageNumber,
       );
 
-      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height, true);
+      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height, true, mode, perTypeMode, replacementMap);
 
       const jpgBytes = await canvasToJpegBytes(canvas);
       await replacePageWithImage(pdfDoc, group.pageNumber - 1, jpgBytes);
     } else {
       const pageHeight = page.getHeight();
       for (const detection of group.detections) {
+        const effectiveMode = perTypeMode?.[detection.type] ?? mode;
+        const color = effectiveMode === 'redact' ? rgb(0, 0, 0)
+          : effectiveMode === 'mask' ? rgb(0.3, 0.3, 0.3)
+          : effectiveMode === 'hash' ? rgb(0.1, 0.1, 0.4)
+          : effectiveMode === 'highlight' ? rgb(1, 1, 0)
+          : rgb(0, 0.5, 0.5);
         page.drawRectangle({
           x: detection.bbox.x,
           y: pageHeight - detection.bbox.y - detection.bbox.height,
           width: detection.bbox.width,
           height: detection.bbox.height,
-          color: rgb(0, 0, 0),
+          color,
+          opacity: effectiveMode === 'highlight' ? 0.3 : 1.0,
         });
       }
     }
