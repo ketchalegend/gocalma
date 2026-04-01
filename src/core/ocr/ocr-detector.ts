@@ -30,6 +30,7 @@ interface OcrDetectionInput {
   canvasWidth: number;
   canvasHeight: number;
   lines: OcrLine[];
+  debug?: boolean;
 }
 
 interface OcrLineRule {
@@ -37,6 +38,13 @@ interface OcrLineRule {
   pattern: RegExp;
   valueGroup: number;
   confidence: number;
+}
+
+interface OcrAdjacentLabelRule {
+  type: PiiType;
+  labelPattern: RegExp;
+  confidence: number;
+  normalizeValue?: (value: string) => string;
 }
 
 const OCR_LABEL_SEPARATOR = '(?:\\s*[:.\\-]\\s*|\\s+)';
@@ -61,6 +69,15 @@ function classifyWord(word: string): PiiType | null {
       rule.pattern.flags.replace('g', ''),
     );
     if (regex.test(word.trim())) {
+      if (rule.type === 'PHONE') {
+        const trimmed = word.trim();
+        const digitsOnly = trimmed.replace(/\D/g, '');
+        // OCR frequently turns decree/reference numbers into bare digit "phones".
+        // Keep structured phone words (+, 00, separators), but reject plain digit blobs here.
+        if (/^\d+$/.test(trimmed) && !trimmed.startsWith('00') && digitsOnly.length >= 8) {
+          continue;
+        }
+      }
       return rule.type;
     }
   }
@@ -165,6 +182,45 @@ const OCR_LINE_RULES: OcrLineRule[] = [
   },
 ];
 
+const OCR_ADJACENT_LABEL_RULES: OcrAdjacentLabelRule[] = [
+  {
+    type: 'PERSON',
+    labelPattern: new RegExp(`^\\s*(?:${PERSON_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.93,
+  },
+  {
+    type: 'DATE_OF_BIRTH',
+    labelPattern: new RegExp(`^\\s*(?:${DOB_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.95,
+  },
+  {
+    type: 'ADDRESS',
+    labelPattern: new RegExp(`^\\s*(?:${ADDRESS_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.92,
+    normalizeValue: normalizeOcrAddressValue,
+  },
+  {
+    type: 'PHONE',
+    labelPattern: new RegExp(`^\\s*(?:${PHONE_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.94,
+  },
+  {
+    type: 'EMAIL',
+    labelPattern: new RegExp(`^\\s*(?:${EMAIL_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.95,
+  },
+  {
+    type: 'INSURANCE_NUMBER',
+    labelPattern: new RegExp(`^\\s*(?:${INSURANCE_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.96,
+  },
+  {
+    type: 'ID_NUMBER',
+    labelPattern: new RegExp(`^\\s*(?:${PASSPORT_LABEL})\\s*[:.\\-]*\\s*$`, 'iu'),
+    confidence: 0.95,
+  },
+];
+
 function normalizeForMatch(text: string): string {
   return text
     .toLowerCase()
@@ -183,13 +239,49 @@ function createBBoxFromOcrBbox(
   const xScale = pageWidth / canvasWidth;
   const yScale = pageHeight / canvasHeight;
   const x = bbox.x0 * xScale;
-  const y = bbox.y0 * yScale;
+  const y = pageHeight - bbox.y1 * yScale;
   const width = Math.max((bbox.x1 - bbox.x0) * xScale, 12);
   const height = Math.max((bbox.y1 - bbox.y0) * yScale, 10);
   return { x, y, width, height };
 }
 
-function findValueBBoxInLine(
+function findValueWordBBoxInLine(
+  line: OcrLine,
+  value: string,
+): { x0: number; y0: number; x1: number; y1: number } | null {
+  const words = line.words ?? [];
+  if (words.length === 0) return null;
+  const wanted = value
+    .split(/\s+/)
+    .map((token) => normalizeForMatch(token))
+    .filter(Boolean);
+
+  if (wanted.length === 0) return null;
+
+    const normalizedWords = words.map((word) => normalizeForMatch(word.text));
+    for (let i = 0; i <= normalizedWords.length - wanted.length; i += 1) {
+      const slice = normalizedWords.slice(i, i + wanted.length);
+      const matches = wanted.every(
+        (token, idx) => {
+          const candidate = slice[idx];
+          if (!candidate) return false;
+          return candidate.includes(token) || token.includes(candidate);
+        },
+      );
+      if (!matches) continue;
+      const matchedWords = words.slice(i, i + wanted.length);
+    return {
+      x0: Math.min(...matchedWords.map((word) => word.bbox.x0)),
+      y0: Math.min(...matchedWords.map((word) => word.bbox.y0)),
+      x1: Math.max(...matchedWords.map((word) => word.bbox.x1)),
+      y1: Math.max(...matchedWords.map((word) => word.bbox.y1)),
+    };
+  }
+
+  return null;
+}
+
+function findValueTextBBoxInLine(
   line: OcrLine,
   value: string,
 ): { x0: number; y0: number; x1: number; y1: number } | null {
@@ -208,31 +300,6 @@ function findValueBBoxInLine(
     };
   }
 
-  const words = line.words ?? [];
-  if (words.length === 0) return null;
-  const wanted = value
-    .split(/\s+/)
-    .map((token) => normalizeForMatch(token))
-    .filter(Boolean);
-  if (wanted.length === 0) return null;
-
-  const normalizedWords = words.map((word) => normalizeForMatch(word.text));
-  for (let i = 0; i <= normalizedWords.length - wanted.length; i += 1) {
-    const slice = normalizedWords.slice(i, i + wanted.length);
-    const matches = wanted.every(
-      (token, idx) =>
-        slice[idx]?.includes(token) || token.includes(slice[idx] ?? ''),
-    );
-    if (!matches) continue;
-    const matchedWords = words.slice(i, i + wanted.length);
-    return {
-      x0: Math.min(...matchedWords.map((word) => word.bbox.x0)),
-      y0: Math.min(...matchedWords.map((word) => word.bbox.y0)),
-      x1: Math.max(...matchedWords.map((word) => word.bbox.x1)),
-      y1: Math.max(...matchedWords.map((word) => word.bbox.y1)),
-    };
-  }
-
   return null;
 }
 
@@ -242,8 +309,12 @@ function createDetectionFromOcrLine(
   type: PiiType,
   value: string,
   confidence: number,
+  bboxStrategy: 'text-first' | 'word-first' = 'text-first',
 ): Detection {
-  const bbox = findValueBBoxInLine(line, value) ?? line.bbox;
+  const bbox =
+    bboxStrategy === 'word-first'
+      ? findValueWordBBoxInLine(line, value) ?? findValueTextBBoxInLine(line, value) ?? line.bbox
+      : findValueTextBBoxInLine(line, value) ?? findValueWordBBoxInLine(line, value) ?? line.bbox;
   return {
     id: nextId(),
     type,
@@ -268,6 +339,139 @@ function normalizeOcrAddressValue(value: string): string {
 
   const cityLike = /([A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ'’.-]+(?:[-\s][A-ZÀ-ÖØ-Ýa-zÀ-ÖØ-öø-ÿ'’.-]+){0,3})/u.exec(cleaned);
   return cityLike ? cityLike[1].trim() : cleaned;
+}
+
+function lineHeight(line: OcrLine): number {
+  return Math.max(1, line.bbox.y1 - line.bbox.y0);
+}
+
+function lineCenterY(line: OcrLine): number {
+  return (line.bbox.y0 + line.bbox.y1) / 2;
+}
+
+function debugOcrLog(enabled: boolean | undefined, ...args: unknown[]) {
+  if (!enabled) return;
+  console.log('[OCR][debug]', ...args);
+}
+
+function getAdjacentValueLineScore(labelLine: OcrLine, candidate: OcrLine): number | null {
+  const sameRowThreshold = Math.max(lineHeight(labelLine), lineHeight(candidate)) * 1.1 + 8;
+  const rightGap = candidate.bbox.x0 - labelLine.bbox.x1;
+  const sameRow =
+    Math.abs(lineCenterY(candidate) - lineCenterY(labelLine)) <= sameRowThreshold &&
+    rightGap >= -12 &&
+    rightGap <= 360;
+
+  if (sameRow) {
+    return Math.max(0, rightGap);
+  }
+
+  const belowGap = candidate.bbox.y0 - labelLine.bbox.y1;
+  const belowLabel =
+    belowGap >= -4 &&
+    belowGap <= 90 &&
+    Math.abs(candidate.bbox.x0 - labelLine.bbox.x0) <= 220;
+
+  if (belowLabel) {
+    return 1000 + belowGap + Math.abs(candidate.bbox.x0 - labelLine.bbox.x0);
+  }
+
+  return null;
+}
+
+function isLikelyStructuredOcrValue(type: PiiType, text: string): boolean {
+  const cleaned = text.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return false;
+
+  switch (type) {
+    case 'PERSON':
+      return isLikelyOcrPerson(cleaned);
+    case 'DATE_OF_BIRTH':
+      return /\b(?:\d{1,2}[./-]\d{1,2}[./-](?:19|20)?\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})\b/u.test(cleaned);
+    case 'ADDRESS':
+      return /[A-Za-zÀ-ÖØ-öø-ÿ]/u.test(cleaned) && cleaned.length >= 4;
+    case 'PHONE':
+      return isLikelyOcrPhone(cleaned);
+    case 'EMAIL':
+      return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/u.test(cleaned);
+    case 'INSURANCE_NUMBER':
+      return /[A-Z0-9-]{6,}/iu.test(cleaned) && /\d/u.test(cleaned);
+    case 'ID_NUMBER':
+      return /[A-Z0-9-]{4,}/iu.test(cleaned) && /\d/u.test(cleaned);
+    default:
+      return false;
+  }
+}
+
+function detectAdjacentLabelValueOcrFields(
+  input: OcrDetectionInput,
+  minLineConfidence: number,
+): Detection[] {
+  const detections: Detection[] = [];
+  const lines = input.lines.filter((line) => (line.confidence ?? 100) >= minLineConfidence && line.text?.trim());
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const labelLine = lines[index];
+    const labelText = labelLine.text.trim();
+
+    for (const rule of OCR_ADJACENT_LABEL_RULES) {
+      if (!rule.labelPattern.test(labelText)) continue;
+
+      const candidates = lines
+        .filter((_, candidateIndex) => candidateIndex !== index)
+        .map((candidate) => ({ candidate, score: getAdjacentValueLineScore(labelLine, candidate) }))
+        .filter((entry): entry is { candidate: OcrLine; score: number } => entry.score !== null)
+        .sort((a, b) => {
+          if (a.score !== b.score) return a.score - b.score;
+          return a.candidate.bbox.x0 - b.candidate.bbox.x0;
+        });
+
+      debugOcrLog(
+        input.debug,
+        `Page ${input.pageNumber} adjacent label matched`,
+        {
+          type: rule.type,
+          label: labelText,
+          bbox: labelLine.bbox,
+          candidates: candidates.slice(0, 8).map(({ candidate, score }) => ({
+            text: candidate.text.trim(),
+            score,
+            bbox: candidate.bbox,
+            confidence: candidate.confidence,
+          })),
+        },
+      );
+
+      for (const { candidate } of candidates) {
+        let value = candidate.text.trim().replace(/\s+/g, ' ');
+        if (!value || value === labelText) continue;
+        if (OCR_ADJACENT_LABEL_RULES.some((otherRule) => otherRule.labelPattern.test(value))) {
+          debugOcrLog(input.debug, `Rejected OCR adjacent candidate for ${rule.type}: looks like another label`, value);
+          continue;
+        }
+        if (rule.normalizeValue) value = rule.normalizeValue(value);
+        if (!isLikelyStructuredOcrValue(rule.type, value)) {
+          debugOcrLog(input.debug, `Rejected OCR adjacent candidate for ${rule.type}: failed value validation`, {
+            label: labelText,
+            raw: candidate.text.trim(),
+            normalized: value,
+          });
+          continue;
+        }
+
+        debugOcrLog(input.debug, `Accepted OCR adjacent candidate for ${rule.type}`, {
+          label: labelText,
+          raw: candidate.text.trim(),
+          normalized: value,
+          bbox: candidate.bbox,
+        });
+        detections.push(createDetectionFromOcrLine(input, candidate, rule.type, value, rule.confidence, 'word-first'));
+        break;
+      }
+    }
+  }
+
+  return detections;
 }
 
 function detectCvStyleOcrFields(
@@ -347,7 +551,10 @@ export function detectPiiFromOcrLines(
       while (match) {
         const value = match[rule.valueGroup]?.trim();
         if (value) {
-          const bbox = findValueBBoxInLine(line, value) ?? line.bbox;
+          const bbox =
+            rule.type === 'PERSON'
+              ? findValueWordBBoxInLine(line, value) ?? findValueTextBBoxInLine(line, value) ?? line.bbox
+              : findValueTextBBoxInLine(line, value) ?? findValueWordBBoxInLine(line, value) ?? line.bbox;
           detections.push({
             id: nextId(),
             type: rule.type,
@@ -369,7 +576,19 @@ export function detectPiiFromOcrLines(
     }
   }
 
+  detections.push(...detectAdjacentLabelValueOcrFields(input, minLineConfidence));
   detections.push(...detectCvStyleOcrFields(input, minLineConfidence));
+
+  debugOcrLog(
+    input.debug,
+    `Page ${input.pageNumber} OCR line detections`,
+    detections.map((detection) => ({
+      type: detection.type,
+      text: detection.text,
+      confidence: detection.confidence,
+      bbox: detection.bbox,
+    })),
+  );
 
   return filterOcrDetections(detections);
 }
@@ -419,7 +638,31 @@ function isLikelyOcrPhone(text: string): boolean {
 }
 
 /** Education transcripts / form headers – not document labels, small edge-case list. */
-const OCR_NON_NAME_HINTS = ['uv', 'module', 'moyenne', 'pourcentage', 'credit', 'annee', 'niveau', 'anschrift', 'kontaktdaten'] as const;
+const OCR_NON_NAME_HINTS = [
+  'uv',
+  'module',
+  'moyenne',
+  'pourcentage',
+  'credit',
+  'annee',
+  'niveau',
+  'anschrift',
+  'kontaktdaten',
+  'releve',
+  'notes',
+  'institute',
+  'technology',
+  'hospital',
+  'invoice',
+  'department',
+  'provider',
+  'summary',
+  'option',
+  'filiere',
+  'cycle',
+  'bachelor',
+  'engineering',
+] as const;
 
 function isLikelyOcrPerson(text: string): boolean {
   const cleaned = text.trim().replace(/\s+/g, ' ');
@@ -592,6 +835,7 @@ export async function detectOcrDetections(
             canvasWidth: canvas.width,
             canvasHeight: canvas.height,
             lines,
+            debug: true,
           },
           minLineConfidence,
         ),

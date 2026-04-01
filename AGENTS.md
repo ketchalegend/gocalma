@@ -19,6 +19,15 @@ Reference spec: `docs/CHALLENGE_SPEC.md`.
 - Maintain deterministic outputs for token and key generation logic.
 - Any new detection logic must include tests and evaluator impact checks.
 
+## Bug Handling Rules
+- Investigate the failing stage before editing code. Separate extraction, detection, dedupe/filtering, UI review state, and export/redaction.
+- For OCR or layout bugs, confirm whether the problem is wrong text, wrong bbox, or wrong paint position. Those are different bugs and should not share the same fix by default.
+- If a bug appears fixed in source but not in the browser, verify the running bundle or dev server is fresh before changing logic again.
+- Add focused regression tests for the exact failure mode before or alongside the fix, especially for OCR heuristics and bbox handling.
+- When changing coordinate math, verify all paths that consume `Detection.bbox`, not just the detector that produces it.
+- Prefer short-lived debug logging that explains decisions at the point of rejection, dedupe, or painting. Remove or narrow logs once the bug is understood.
+- Never "fix" OCR stretch bugs by weakening core text-PDF behavior. OCR changes must stay isolated from the core acceptance gates.
+
 ## Challenge Acceptance Gates
 - Core text-PDF benchmark recall >= 90%.
 - End-to-end flow: upload -> detect -> review -> download.

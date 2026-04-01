@@ -50,7 +50,7 @@ const CONTEXT_SCORING_RULES: ContextRule[] = [
   },
   {
     type: 'PERSON',
-    positiveKeywords: ['mr', 'mrs', 'ms', 'dr', 'prof', 'herr', 'frau', 'monsieur', 'madame', 'señor', 'señora', 'signor', 'signora'],
+    positiveKeywords: ['mr', 'mrs', 'ms', 'dr', 'prof', 'herr', 'frau', 'monsieur', 'madame', 'señor', 'señora', 'signor', 'signora', 'name', 'patient', 'insured person', 'recipient', 'nom', 'prenom', 'prénom', 'surname', 'last name'],
     boost: 0.10,
     penalty: 0.10,
     windowChars: 100,

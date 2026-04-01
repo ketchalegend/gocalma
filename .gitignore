@@ -54,3 +54,4 @@ sample-pdfs/*.pdf
 .vercel/
 skills/
 skills-lock.json
+.gstack/

@@ -559,21 +559,38 @@ export function RedactionTool() {
                          privacyScore.level === 'high' ? '#ef9a9a' : '#e57373'
                        }`,
                      }} onClick={() => setShowScoreBreakdown(v => !v)}>
+                      {(() => {
+                        const accentColor =
+                          privacyScore.level === 'clean' ? '#2e7d32' :
+                          privacyScore.level === 'low' ? '#1565c0' :
+                          privacyScore.level === 'medium' ? '#e65100' :
+                          privacyScore.level === 'high' ? '#c62828' : '#b71c1c';
+                        const bodyColor =
+                          privacyScore.level === 'medium' ? '#5d4037' : '#3b2f2f';
+
+                        return (
+                          <>
                        <span style={{
                          fontSize: '1.5rem', fontWeight: 700, fontVariantNumeric: 'tabular-nums',
-                         color: privacyScore.level === 'clean' ? '#2e7d32' :
-                           privacyScore.level === 'low' ? '#1565c0' :
-                           privacyScore.level === 'medium' ? '#e65100' :
-                           privacyScore.level === 'high' ? '#c62828' : '#b71c1c',
+                         color: accentColor,
                        }}>{privacyScore.score}</span>
                        <div style={{ flex: 1 }}>
-                         <div style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.05em' }}>
+                         <div style={{
+                           fontWeight: 700,
+                           textTransform: 'uppercase',
+                           fontSize: '0.75rem',
+                           letterSpacing: '0.05em',
+                           color: accentColor,
+                         }}>
                            Privacy Risk: {privacyScore.level}
                          </div>
-                         <div style={{ fontSize: '0.8rem', color: '#666', marginTop: '2px' }}>
+                         <div style={{ fontSize: '0.8rem', color: bodyColor, marginTop: '2px' }}>
                            {detections.length} PII candidates detected. Click to {showScoreBreakdown ? 'hide' : 'show'} breakdown.
                          </div>
                        </div>
+                          </>
+                        );
+                      })()}
                      </div>
                    )}
                    {showScoreBreakdown && detections.length > 0 && (

@@ -258,6 +258,19 @@ export interface DetectionOptions {
 
 let detectorId = 0;
 
+function shouldDebugDetector(): boolean {
+  return typeof window !== 'undefined' && !!import.meta.env.DEV;
+}
+
+function debugDetectorLog(message: string, payload?: unknown): void {
+  if (!shouldDebugDetector()) return;
+  if (payload === undefined) {
+    console.log(`[PII] ${message}`);
+    return;
+  }
+  console.log(`[PII] ${message}`, payload);
+}
+
 function nextDetectionId() {
   detectorId += 1;
   return `det-${detectorId.toString().padStart(4, '0')}`;
@@ -391,6 +404,12 @@ const CONTEXT_RULES: ContextRule[] = [
     valueGroup: 1,
   },
   {
+    type: 'ID_NUMBER',
+    pattern:
+      /\b(?:document id|doc(?:ument)?\s*id)\b\s*[:#-]?\s*([A-Z]{2,10}-\d{4}-\d{2}-\d{4,})/giu,
+    valueGroup: 1,
+  },
+  {
     type: 'EMAIL',
     pattern:
       /\b(e-?mail|correo(?: electr[oó]nico)?|courriel|posta elettronica)\b\s*[:-]?\s*([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/giu,
@@ -480,6 +499,7 @@ const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
   { type: 'ID_NUMBER', labels: ['personalnr', 'personalnummer', 'employeeid', 'mitarbeiternummer', 'persnr'] },
   { type: 'ID_NUMBER', labels: ['kundennummer', 'kundennr', 'customernumber', 'customerid'] },
   { type: 'ID_NUMBER', labels: ['rechnungsnummer', 'rechnungsnr', 'invoicenumber', 'invoiceno'] },
+  { type: 'ID_NUMBER', labels: ['documentid', 'docid'] },
 ];
 
 function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number, explain?: string): Detection {
@@ -637,18 +657,37 @@ function deduplicateDetections(detections: Detection[], skipContainment = false)
     return kept.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
   }
 
+  const shouldApplyContainment = (candidate: Detection, other: Detection): boolean => {
+    if (candidate.page !== other.page || candidate.type !== other.type) return false;
+    const candidateNorm = normalizeDetectionTextForType(candidate.type, candidate.text);
+    const otherNorm = normalizeDetectionTextForType(other.type, other.text);
+    if (candidateNorm.length <= otherNorm.length || !candidateNorm.includes(otherNorm)) return false;
+
+    // Never let tiny or fragmentary NER tokens remove a fuller context/regex match.
+    if (other.source === 'ner' && candidate.source !== 'ner') return false;
+
+    if (candidate.type === 'PERSON') {
+      const otherWordCount = other.text.trim().split(/\s+/).length;
+      const candidateWordCount = candidate.text.trim().split(/\s+/).length;
+      if (otherWordCount < 2 && candidateWordCount >= 2) return false;
+      if (other.text.trim().length < 5 && candidate.text.trim().length >= 5) return false;
+    }
+
+    if (candidate.type === 'ADDRESS') {
+      if (other.text.trim().length < 6 && candidate.text.trim().length >= 6) return false;
+      if (candidate.text.trim().length - other.text.trim().length >= 3) return false;
+      if (/[,:]/.test(candidate.text) && !/[,:]/.test(other.text)) return false;
+    }
+
+    return true;
+  };
+
   // Containment dedup: if a shorter detection's text is fully contained in a longer one
   // on the same page+type, remove the longer (noisier) one.
   const afterContainment: Detection[] = [];
   for (const d of kept) {
-    const dNorm = normalizeDetectionTextForType(d.type, d.text);
     const subsumedByOther = kept.some(
-      (k) =>
-        k !== d &&
-        k.page === d.page &&
-        k.type === d.type &&
-        dNorm.length > normalizeDetectionTextForType(k.type, k.text).length &&
-        dNorm.includes(normalizeDetectionTextForType(k.type, k.text)),
+      (k) => k !== d && shouldApplyContainment(d, k),
     );
     if (!subsumedByOther) afterContainment.push(d);
   }
@@ -721,7 +760,7 @@ function hasPersonFieldContext(pageText: string, start: number, end: number): bo
   const left = Math.max(0, start - 48);
   const right = Math.min(pageText.length, end + 24);
   const window = pageText.slice(left, right).toLowerCase();
-  return /\b(vorname|familienname|nachname|name|patient|empf[aä]nger|recipient|kontoinhaber|account holder|mieter|tenant|nombre|apellido|prenom|nom de famille|cognome|rechnungsadresse|lieferadresse|billing address|shipping address)\b/.test(window);
+  return /\b(vorname|familienname|nachname|name|patient(?: name)?|insured person|insured|empf[aä]nger|recipient|kontoinhaber|account holder|mieter|tenant|nombre|apellido|prenom|pr[eé]nom|nom(?: complet)?|nom de famille|cognome|rechnungsadresse|lieferadresse|billing address|shipping address)\b/.test(window);
 }
 
 function hasPhoneFieldContext(pageText: string, start: number, end: number): boolean {
@@ -837,6 +876,7 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
     const t = text.trim();
     // Must contain at least one digit and be at least 4 chars
     if (t.length < 4 || !/\d/.test(t)) return false;
+    if (/^page\s+\d+\s*\/\s*\d+$/iu.test(t)) return false;
     // Reject pure words (no digits = not an ID)
     if (/^[A-Za-zÀ-ÿ\s]+$/.test(t)) return false;
     // Reject monetary amounts
@@ -907,12 +947,18 @@ function detectWithLayoutContext(page: ExtractedPage): Detection[] {
         const end = start + inlineValue.length;
         if (start >= 0) {
           detections.push(mapMatchToDetection(page, rule.type, inlineValue, start, end, 'context', 0.99));
+          if (rule.type === 'ADDRESS') {
+            pushAddressContinuationDetection(page, labelItem, undefined, detections);
+          }
           continue;
         }
 
         const range = findTextRange(page.text, inlineValue);
         if (range) {
           detections.push(mapMatchToDetection(page, rule.type, inlineValue, range.start, range.end, 'context', 0.99));
+          if (rule.type === 'ADDRESS') {
+            pushAddressContinuationDetection(page, labelItem, undefined, detections);
+          }
           continue;
         }
       }
@@ -960,9 +1006,52 @@ function detectWithLayoutContext(page: ExtractedPage): Detection[] {
         0.99,
       ),
     );
+
+    if (rule.type === 'ADDRESS') {
+      pushAddressContinuationDetection(page, labelItem, valueItem, detections);
+    }
   }
 
   return detections;
+}
+
+function pushAddressContinuationDetection(
+  page: ExtractedPage,
+  labelItem: ExtractedPage['items'][number],
+  valueItem: ExtractedPage['items'][number] | undefined,
+  detections: Detection[],
+) {
+  const continuationItem = page.items
+    .filter((item) => item !== labelItem && item !== valueItem)
+    .filter((item) => item.y < labelItem.y)
+    .filter((item) => labelItem.y - item.y <= Math.max(42, labelItem.height * 3.2))
+    .filter((item) => {
+      const centerX = item.x + item.width / 2;
+      return centerX >= labelItem.x - 4 && centerX <= labelItem.x + Math.max(labelItem.width * 2.4, 80);
+    })
+    .sort((a, b) => b.y - a.y)
+    .find((item) => isLikelyPostalCityLine(item.text.trim()));
+
+  if (!continuationItem) return;
+
+  const continuationText = continuationItem.text.trim();
+  const continuationSpan = page.spans.find((span) => span.item === continuationItem);
+  const continuationRange = continuationSpan
+    ? { start: continuationSpan.start, end: continuationSpan.end }
+    : findTextRange(page.text, continuationText);
+  if (!continuationRange) return;
+
+  detections.push(
+    mapMatchToDetection(
+      page,
+      'ADDRESS',
+      continuationText,
+      continuationRange.start,
+      continuationRange.end,
+      'context',
+      0.99,
+    ),
+  );
 }
 
 function detectLabeledAddressSections(page: ExtractedPage): Detection[] {
@@ -1677,6 +1766,18 @@ export class PIIDetector {
   this.lastNerError = null;
 
     const allDetections: Detection[] = [];
+    debugDetectorLog(`Starting detection for ${pdf.fileName}`, {
+      pages: pdf.pages.length,
+      options: {
+        minConfidence,
+        useRegex,
+        useNER,
+        requireNER,
+        aggressiveLineMode,
+        nerModel,
+        useLocalNerService,
+      },
+    });
 
     for (const page of pdf.pages) {
       const pageDetections: Detection[] = [];
@@ -1839,6 +1940,18 @@ export class PIIDetector {
 
       // Apply context scoring before aggregation
       const scoredDetections = applyContextScoring(pageDetections, page.text);
+      debugDetectorLog(`Page ${page.page} raw detections`, pageDetections.map((detection) => ({
+        type: detection.type,
+        text: detection.text,
+        source: detection.source,
+        confidence: detection.confidence,
+      })));
+      debugDetectorLog(`Page ${page.page} scored detections`, scoredDetections.map((detection) => ({
+        type: detection.type,
+        text: detection.text,
+        source: detection.source,
+        confidence: detection.confidence,
+      })));
       allDetections.push(...scoredDetections);
     }
 
@@ -1868,14 +1981,39 @@ export class PIIDetector {
       }
     }
 
-    const filtered = deduplicateDetections(allDetections).filter((detection) => {
-      if (detection.text.trim().length <= 1) return false;
+    const preFiltered = deduplicateDetections(allDetections);
+    debugDetectorLog('After initial dedupe', preFiltered.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
+
+    const droppedDuringFilter: Array<{ page: number; type: PiiType; text: string; reason: string; confidence: number; source: DetectionSource }> = [];
+    const dropDetection = (detection: Detection, reason: string): false => {
+      droppedDuringFilter.push({
+        page: detection.page,
+        type: detection.type,
+        text: detection.text,
+        reason,
+        confidence: detection.confidence,
+        source: detection.source,
+      });
+      return false;
+    };
+
+    const filtered = preFiltered.filter((detection) => {
+      if (detection.text.trim().length <= 1) return dropDetection(detection, 'text_too_short');
       const pageText = pdf.pages[detection.page - 1]?.text ?? '';
       const page = pdf.pages[detection.page - 1];
-      if (!page) return false;
+      if (!page) return dropDetection(detection, 'missing_page');
       if (typeof detection.start === 'number' && typeof detection.end === 'number') {
         if (['PERSON', 'ADDRESS', 'EMAIL', 'PHONE'].includes(detection.type) && hasBusinessContext(pageText, detection.start, detection.end)) {
           if (detection.type === 'PERSON') {
+            if (detection.source === 'context' && detection.confidence >= 0.95) {
+              return true;
+            }
             if (
               (!hasBusinessSectionLabelNearby(page, detection) && hasRecipientBlockGeometry(page, detection, 'PERSON')) ||
               hasPersonFieldContext(pageText, detection.start, detection.end) ||
@@ -1883,10 +2021,13 @@ export class PIIDetector {
             ) {
               // Keep recipient/person blocks even on business-heavy documents.
             } else {
-              return false;
+              return dropDetection(detection, 'business_context_person_rejected');
             }
           } else if (detection.type === 'ADDRESS') {
-            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return false;
+            if (detection.source === 'context' && detection.confidence >= 0.95 && !hasBusinessAddressContext(pageText, detection.start, detection.end)) {
+              return true;
+            }
+            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_address_context_rejected');
             if (
               (!hasBusinessSectionLabelNearby(page, detection) && hasRecipientBlockGeometry(page, detection, 'ADDRESS')) ||
               hasAddressFieldContext(pageText, detection.start, detection.end) ||
@@ -1894,58 +2035,66 @@ export class PIIDetector {
             ) {
               // Keep recipient address blocks even on business-heavy documents.
             } else {
-              return false;
+              return dropDetection(detection, 'business_context_address_rejected');
             }
           } else if (detection.type === 'PHONE') {
-            if (!hasPhoneFieldContext(pageText, detection.start, detection.end)) return false;
-            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return false;
+            if (!hasPhoneFieldContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_context_phone_rejected');
+            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_address_context_phone_rejected');
           } else {
-            return false;
+            return dropDetection(detection, 'business_context_email_rejected');
           }
         }
       }
-      if (detection.type === 'PHONE') return isLikelyPhone(detection.text);
-      if (detection.type === 'EMAIL') return isLikelyEmail(detection.text);
-      if (detection.type === 'IBAN') return isLikelyIban(detection.text);
+      if (detection.type === 'PHONE') return isLikelyPhone(detection.text) || dropDetection(detection, 'phone_validation_failed');
+      if (detection.type === 'EMAIL') return isLikelyEmail(detection.text) || dropDetection(detection, 'email_validation_failed');
+      if (detection.type === 'IBAN') return isLikelyIban(detection.text) || dropDetection(detection, 'iban_validation_failed');
       if (detection.type === 'ID_NUMBER') {
-        if (!isLikelyIdNumber(detection.text)) return false;
+        if (!isLikelyIdNumber(detection.text)) return dropDetection(detection, 'id_validation_failed');
       }
       if (detection.type === 'DATE_OF_BIRTH') {
-        if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
-        if (!hasDobContext(pdf.pages[detection.page - 1]?.text ?? '', detection.start, detection.end)) return false;
+        if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'dob_missing_offsets');
+        if (!hasDobContext(pdf.pages[detection.page - 1]?.text ?? '', detection.start, detection.end)) return dropDetection(detection, 'dob_context_missing');
       }
       if (detection.type === 'ADDRESS') {
         if (detection.source === 'context') {
-          if (!isLikelyAddressContextValue(detection.text)) return false;
+          if (!isLikelyAddressContextValue(detection.text)) return dropDetection(detection, 'address_context_value_failed');
           if (!isLikelyAddress(detection.text)) {
-            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
+            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'address_missing_offsets');
             return (
               hasAddressFieldContext(pageText, detection.start, detection.end) ||
               hasAdjacentRecipientBlock(pageText, detection.start, detection.end, 'ADDRESS')
-            );
+            ) || dropDetection(detection, 'address_context_support_missing');
           }
           return true;
         }
-        return isLikelyAddress(detection.text);
+        return isLikelyAddress(detection.text) || dropDetection(detection, 'address_validation_failed');
       }
       if (detection.type === 'PERSON') {
         if (detection.source === 'context') {
-          if (!isLikelyPersonContextValue(detection.text)) return false;
+          if (!isLikelyPersonContextValue(detection.text)) return dropDetection(detection, 'person_context_value_failed');
           const normalized = detection.text.trim().replace(/\s+/g, ' ');
           const parts = normalized.split(' ');
           if (parts.length === 1) {
-            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
+            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'person_missing_offsets');
             return (
               hasPersonFieldContext(pageText, detection.start, detection.end) ||
               hasAdjacentRecipientBlock(pageText, detection.start, detection.end, 'PERSON')
-            );
+            ) || dropDetection(detection, 'person_context_support_missing');
           }
           return true;
         }
-        return isLikelyPerson(detection.text);
+        return isLikelyPerson(detection.text) || dropDetection(detection, 'person_validation_failed');
       }
       return true;
     });
+    debugDetectorLog('Dropped during filter', droppedDuringFilter);
+    debugDetectorLog('After filter', filtered.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
 
     const nonPhone = filtered.filter((detection) => detection.type !== 'PHONE');
 
@@ -1965,6 +2114,13 @@ export class PIIDetector {
     });
 
     const resolved = resolvePersonOverAddress(baseFiltered);
+    debugDetectorLog('Final resolved detections', resolved.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
 
     if (!aggressiveLineMode) {
       return filterByAllowList(deduplicateDetections(resolved), options.allowList);

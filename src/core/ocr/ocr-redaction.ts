@@ -144,7 +144,7 @@ async function renderPageToCanvas(
   return { canvas, ctx, pageWidth: unscaledViewport.width, pageHeight: unscaledViewport.height };
 }
 
-/** Canvas coords: y=0 at top. OCR bbox uses this. */
+/** Canvas coords: y=0 at top. Detection bbox coords are normalized to PDF bottom-left origin. */
 function paintBlackRects(
   ctx: CanvasRenderingContext2D,
   detections: Detection[],
@@ -156,6 +156,7 @@ function paintBlackRects(
 ) {
   const xScale = canvasWidth / pageWidth;
   const yScale = canvasHeight / pageHeight;
+  const debug = typeof window !== 'undefined';
 
   ctx.fillStyle = '#000000';
   for (const d of detections) {
@@ -177,6 +178,22 @@ function paintBlackRects(
         h: r.height * yScale + BBOX_PADDING * 2,
       };
     });
+    if (debug) {
+      console.log('[OCR][paint]', {
+        pageWidth,
+        pageHeight,
+        canvasWidth,
+        canvasHeight,
+        coordsFromBottom,
+        detection: {
+          type: d.type,
+          text: d.text,
+          bbox: d.bbox,
+          segments: d.segments,
+        },
+        rects,
+      });
+    }
     for (const { x, y, w, h } of rects) {
       ctx.fillRect(Math.max(0, x), Math.max(0, y), w, h);
     }
@@ -254,7 +271,7 @@ export async function applyOcrOverlayRedactions(
         group.pageNumber,
       );
 
-      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height);
+      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height, true);
 
       const jpgBytes = await canvasToJpegBytes(canvas);
       await replacePageWithImage(pdfDoc, group.pageNumber - 1, jpgBytes);

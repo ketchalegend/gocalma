@@ -234,6 +234,127 @@ describe('OCR stretch regressions', () => {
     expect(detections.some((d) => d.type === 'PERSON' && d.text.includes('bre de module'))).toBe(false);
   });
 
+  it('detects OCR label-only person fields when the value is split into an adjacent box', () => {
+    const detections = detectPiiFromOcrLines({
+      pageNumber: 1,
+      pageWidth: 595,
+      pageHeight: 842,
+      canvasWidth: 1190,
+      canvasHeight: 1684,
+      lines: [
+        {
+          text: 'Nom :',
+          confidence: 93,
+          bbox: { x0: 120, y0: 250, x1: 250, y1: 290 },
+        },
+        {
+          text: 'BEPA BEPA',
+          confidence: 92,
+          bbox: { x0: 270, y0: 250, x1: 520, y1: 290 },
+        },
+        {
+          text: 'Prénom(s) :',
+          confidence: 93,
+          bbox: { x0: 120, y0: 305, x1: 330, y1: 345 },
+        },
+        {
+          text: 'Esther',
+          confidence: 94,
+          bbox: { x0: 360, y0: 305, x1: 520, y1: 345 },
+        },
+      ],
+    });
+
+    expect(detections.some((d) => d.type === 'PERSON' && d.text === 'BEPA BEPA')).toBe(true);
+    expect(detections.some((d) => d.type === 'PERSON' && d.text === 'Esther')).toBe(true);
+  });
+
+  it('stores OCR bounding boxes in bottom-left PDF coordinates', () => {
+    const detections = detectPiiFromOcrLines({
+      pageNumber: 1,
+      pageWidth: 595,
+      pageHeight: 842,
+      canvasWidth: 1190,
+      canvasHeight: 1684,
+      lines: [
+        {
+          text: 'Nom :',
+          confidence: 93,
+          bbox: { x0: 120, y0: 250, x1: 250, y1: 290 },
+        },
+        {
+          text: 'BEPA BEPA',
+          confidence: 92,
+          bbox: { x0: 270, y0: 250, x1: 520, y1: 290 },
+        },
+      ],
+    });
+
+    const person = detections.find((d) => d.type === 'PERSON' && d.text === 'BEPA BEPA');
+    expect(person).toBeDefined();
+    expect(person!.bbox.x).toBeCloseTo(135, 0);
+    expect(person!.bbox.y).toBeCloseTo(697, 0);
+    expect(person!.bbox.height).toBeCloseTo(20, 0);
+  });
+
+  it('prefers the nearby field value over document titles for split OCR name fields', () => {
+    const detections = detectPiiFromOcrLines({
+      pageNumber: 1,
+      pageWidth: 595,
+      pageHeight: 842,
+      canvasWidth: 1190,
+      canvasHeight: 1684,
+      lines: [
+        {
+          text: 'RELEVE DE NOTES',
+          confidence: 94,
+          bbox: { x0: 520, y0: 200, x1: 980, y1: 240 },
+        },
+        {
+          text: 'Nom :',
+          confidence: 93,
+          bbox: { x0: 120, y0: 250, x1: 250, y1: 290 },
+        },
+        {
+          text: 'BEPA BEPA',
+          confidence: 92,
+          bbox: { x0: 270, y0: 250, x1: 520, y1: 290 },
+        },
+      ],
+    });
+
+    expect(detections.some((d) => d.type === 'PERSON' && d.text === 'BEPA BEPA')).toBe(true);
+    expect(detections.some((d) => d.type === 'PERSON' && d.text.includes('RELEVE'))).toBe(false);
+  });
+
+  it('uses word-level geometry for inline OCR person label matches', () => {
+    const detections = detectPiiFromOcrLines({
+      pageNumber: 1,
+      pageWidth: 595,
+      pageHeight: 842,
+      canvasWidth: 1190,
+      canvasHeight: 1684,
+      lines: [
+        {
+          text: 'Nom : BEPA BEPA',
+          confidence: 93,
+          bbox: { x0: 120, y0: 250, x1: 520, y1: 290 },
+          words: [
+            { text: 'Nom', confidence: 93, bbox: { x0: 120, y0: 250, x1: 180, y1: 290 } },
+            { text: ':', confidence: 90, bbox: { x0: 182, y0: 250, x1: 195, y1: 290 } },
+            { text: 'BEPA', confidence: 92, bbox: { x0: 270, y0: 250, x1: 360, y1: 290 } },
+            { text: 'BEPA', confidence: 92, bbox: { x0: 370, y0: 250, x1: 460, y1: 290 } },
+          ],
+        },
+      ],
+    });
+
+    const person = detections.find((d) => d.type === 'PERSON' && d.text === 'BEPA BEPA');
+    expect(person).toBeDefined();
+    expect(person!.bbox.x).toBeCloseTo(135, 0);
+    expect(person!.bbox.width).toBeCloseTo(95, 0);
+  });
+
   it('does not detect document section labels as PERSON (DE, EN, FR, IT, ES)', () => {
     const detections = detectPiiFromOcrLines({
       pageNumber: 1,
@@ -254,6 +375,30 @@ describe('OCR stretch regressions', () => {
     expect(personDetections.some((d) => d.text.includes('Versandkosten') || d.text.includes('Versandkoste'))).toBe(false);
     expect(personDetections.some((d) => d.text.includes('Gesamt') || d.text.includes('MwSt'))).toBe(false);
     expect(personDetections.some((d) => d.text.includes('Zahlungsart') || d.text.includes('e-Transactions'))).toBe(false);
+  });
+
+  it('does not classify bare OCR digit blobs as PHONE without stronger phone structure', () => {
+    const detections = detectPiiFromOcrLines({
+      pageNumber: 1,
+      pageWidth: 595,
+      pageHeight: 842,
+      canvasWidth: 1190,
+      canvasHeight: 1684,
+      lines: [
+        {
+          text: 'Arretes ministeriels : N° 02/0091/MINESUP/DDES du 13/09/2002',
+          confidence: 92,
+          bbox: { x0: 100, y0: 120, x1: 1000, y1: 160 },
+          words: [
+            { text: 'Arretes', confidence: 92, bbox: { x0: 100, y0: 120, x1: 180, y1: 160 } },
+            { text: 'ministeriels', confidence: 91, bbox: { x0: 185, y0: 120, x1: 320, y1: 160 } },
+            { text: '090200014388', confidence: 90, bbox: { x0: 330, y0: 120, x1: 470, y1: 160 } },
+          ],
+        },
+      ],
+    });
+
+    expect(detections.some((d) => d.type === 'PHONE' && d.text === '090200014388')).toBe(false);
   });
 
   it('detects scanned CV identity fields from OCR-only lines', () => {

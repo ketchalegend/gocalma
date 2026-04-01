@@ -71,6 +71,19 @@ React 19 app built with Vite. UI code lives in `src/ui/`.
 - **Redaction modes**: Five modes (`redact`, `mask`, `hash`, `highlight`, `synthesize`) controlled via `RedactionOptions.mode`.
 - **Key file versions**: `KeyFilePayload.version` tracks format evolution (`1.0.0` through `1.2.0`). Version `1.2.0` adds optional password protection and embedded original PDF.
 
+## Bug Investigation Playbook
+
+When debugging detection or redaction bugs in GoCalma, do not patch blindly. Isolate the failing stage first.
+
+- Split the pipeline into stages and verify each one separately: extraction -> detection -> dedupe/filter -> review state -> export/redaction.
+- Add temporary logs at the stage boundary that can prove whether the bug is in recognition, filtering, coordinate conversion, or painting.
+- For OCR bugs, inspect both the detected text and the final painted rectangle. Correct text with wrong placement usually means a geometry or coordinate-system bug, not a detection bug.
+- Treat coordinate systems as a first-class debugging target. Text extraction and OCR must use the same PDF coordinate convention before they enter shared redaction code.
+- Do not assume the browser is running the latest fix. After source changes, rebuild or restart the dev server and hard-refresh before concluding the patch failed.
+- Prefer reproducing regressions with focused synthetic tests in `src/tests/` before widening heuristics.
+- When one fix changes geometry behavior, verify both split-field OCR cases and inline OCR line cases. They may need different bbox strategies.
+- Keep debug logs narrow and decision-oriented: log why a candidate was accepted or rejected, not just that the function ran.
+
 ## gstack
 
 **Setup (one-time per machine):**
