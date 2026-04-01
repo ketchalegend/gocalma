@@ -1659,6 +1659,16 @@ export class PIIDetector {
           const matches = safeExec(regex, page.text);
 
           for (const match of matches) {
+            // Context-gating: skip match if required keywords are not nearby
+            if (regexRule.contextKeywords && regexRule.contextKeywords.length > 0) {
+              const windowSize = regexRule.contextWindowChars ?? 200;
+              const start = Math.max(0, match.index - windowSize);
+              const end = Math.min(page.text.length, match.index + match[0].length + windowSize);
+              const window = page.text.slice(start, end).toLowerCase();
+              const hasKeyword = regexRule.contextKeywords.some(kw => window.includes(kw.toLowerCase()));
+              if (!hasKeyword) continue;
+            }
+
             let confidence = regexRule.baseConfidence ?? 1;
             if (regexRule.validate) {
               const validated = regexRule.validate(match[0]);

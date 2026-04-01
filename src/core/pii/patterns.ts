@@ -5,6 +5,10 @@ export interface RegexPattern {
   pattern: RegExp;
   baseConfidence?: number;
   validate?: (match: string) => number | null;
+  /** If set, the match is only accepted if at least one keyword appears within contextWindowChars of the match (case-insensitive). */
+  contextKeywords?: string[];
+  /** How many characters before/after the match to search for contextKeywords. Default: 200. */
+  contextWindowChars?: number;
 }
 
 /**
@@ -149,5 +153,179 @@ export const REGEX_PATTERNS: RegexPattern[] = [
     type: 'ID_NUMBER',
     pattern: /\b(?:Zugangscode|Zugangs-Code|Access[\s-]?Code)[:\s]+([A-Z0-9]{6,20})\b/gi,
     baseConfidence: 0.90,
+  },
+
+  // === European ID validators (Phase 2) ===
+
+  // French NIR / INSEE number (15 digits, checksum: 97 - (first 13 MOD 97) = last 2)
+  {
+    type: 'FRENCH_NIR',
+    pattern: /\b[12]\d{2}(?:0[1-9]|1[0-2]|[2-9]\d)(?:0[1-9]|[1-8]\d|9[0-5]|2[AB])\d{3}\d{3}\d{2}\b/g,
+    validate: (match: string) => {
+      const clean = match.replace(/\s/g, '').toUpperCase();
+      if (clean.length !== 15) return null;
+      // Handle Corsica: 2A->19, 2B->18 for checksum computation
+      let numStr = clean.slice(0, 13);
+      if (numStr.includes('2A')) numStr = numStr.replace('2A', '19');
+      if (numStr.includes('2B')) numStr = numStr.replace('2B', '18');
+      if (!/^\d{13}$/.test(numStr)) return null;
+      const num = BigInt(numStr);
+      const key = parseInt(clean.slice(13, 15), 10);
+      return 97 - Number(num % 97n) === key ? 0.95 : null;
+    },
+  },
+  // Italian Codice Fiscale (16 chars: 6 letters + 2 digits + 1 letter + 2 digits + 1 letter + 3 digits + 1 check letter)
+  {
+    type: 'ITALIAN_CF',
+    pattern: /\b[A-Z]{6}\d{2}[A-EHLMPR-T]\d{2}[A-Z]\d{3}[A-Z]\b/gi,
+    validate: (match: string) => {
+      const cf = match.toUpperCase();
+      if (cf.length !== 16) return null;
+      const oddMap: Record<string, number> = {
+        '0': 1, '1': 0, '2': 5, '3': 7, '4': 9, '5': 13, '6': 15, '7': 17, '8': 19, '9': 21,
+        A: 1, B: 0, C: 5, D: 7, E: 9, F: 13, G: 15, H: 17, I: 19, J: 21,
+        K: 2, L: 4, M: 18, N: 20, O: 11, P: 3, Q: 6, R: 8, S: 12, T: 14,
+        U: 16, V: 10, W: 22, X: 25, Y: 24, Z: 23,
+      };
+      const evenMap: Record<string, number> = {
+        '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
+        A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, I: 8, J: 9,
+        K: 10, L: 11, M: 12, N: 13, O: 14, P: 15, Q: 16, R: 17, S: 18, T: 19,
+        U: 20, V: 21, W: 22, X: 23, Y: 24, Z: 25,
+      };
+      let sum = 0;
+      for (let i = 0; i < 15; i++) {
+        const c = cf[i];
+        sum += (i % 2 === 0) ? (oddMap[c] ?? 0) : (evenMap[c] ?? 0);
+      }
+      const expected = String.fromCharCode(65 + (sum % 26));
+      return cf[15] === expected ? 0.95 : null;
+    },
+  },
+  // Spanish DNI (8 digits + check letter, modulo 23)
+  {
+    type: 'SPANISH_DNI',
+    pattern: /\b\d{8}[A-Z]\b/g,
+    validate: (match: string) => {
+      const clean = match.toUpperCase();
+      if (clean.length !== 9) return null;
+      const num = parseInt(clean.slice(0, 8), 10);
+      const letters = 'TRWAGMYFPDXBNJZSQVHLCKE';
+      return clean[8] === letters[num % 23] ? 0.95 : null;
+    },
+  },
+  // UK NINO (2 letters + 6 digits + 1 letter suffix A-D)
+  {
+    type: 'UK_NINO',
+    pattern: /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/gi,
+    validate: (match: string) => {
+      const clean = match.replace(/\s/g, '').toUpperCase();
+      if (clean.length !== 9) return null;
+      const prefix = clean.slice(0, 2);
+      const excluded = ['BG', 'GB', 'NK', 'KN', 'TN', 'NT', 'ZZ'];
+      if (excluded.includes(prefix)) return null;
+      // Second character cannot be D, F, I, Q, U, V
+      if ('DFIQUV'.includes(clean[1])) return null;
+      return 0.95;
+    },
+  },
+
+  // === Context-gated European ID validators ===
+
+  // Dutch BSN (9 digits, 11-proof checksum, context-gated)
+  {
+    type: 'DUTCH_BSN',
+    pattern: /\b\d{9}\b/g,
+    contextKeywords: ['BSN', 'burgerservicenummer', 'sofinummer', 'burger service'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 9) return null;
+      let sum = 0;
+      for (let i = 0; i < 8; i++) sum += (9 - i) * parseInt(d[i], 10);
+      sum -= parseInt(d[8], 10);
+      return sum % 11 === 0 && sum > 0 ? 0.95 : null;
+    },
+  },
+  // UK NHS Number (10 digits, weighted MOD-11, context-gated)
+  {
+    type: 'UK_NHS',
+    pattern: /\b\d{3}\s?\d{3}\s?\d{4}\b/g,
+    contextKeywords: ['NHS', 'National Health', 'health number', 'NHS number'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 10) return null;
+      let sum = 0;
+      for (let i = 0; i < 9; i++) sum += parseInt(d[i], 10) * (10 - i);
+      const remainder = sum % 11;
+      const check = 11 - remainder;
+      if (check === 11) return parseInt(d[9], 10) === 0 ? 0.95 : null;
+      if (check === 10) return null;
+      return parseInt(d[9], 10) === check ? 0.95 : null;
+    },
+  },
+  // German Steuer-IdNr (11 digits, ISO 7064 MOD 11,10, context-gated)
+  {
+    type: 'GERMAN_STEUER_ID',
+    pattern: /\b\d{11}\b/g,
+    contextKeywords: ['Steuer', 'IdNr', 'Identifikationsnummer', 'Steuer-ID', 'steuerliche'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 11) return null;
+      if (d[0] === '0') return null;
+      let product = 10;
+      for (let i = 0; i < 10; i++) {
+        let sum = (parseInt(d[i], 10) + product) % 10;
+        if (sum === 0) sum = 10;
+        product = (sum * 2) % 11;
+      }
+      const check = (11 - product) % 10;
+      return parseInt(d[10], 10) === check ? 0.95 : null;
+    },
+  },
+  // Belgian National Number (11 digits: YY.MM.DD-XXX.CC, MOD-97, context-gated)
+  {
+    type: 'BELGIAN_NN',
+    pattern: /\b\d{2}[.\-]?\d{2}[.\-]?\d{2}[.\-]?\d{3}[.\-]?\d{2}\b/g,
+    contextKeywords: ['rijksregister', 'registre national', 'national number', 'nationalnummer'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 11) return null;
+      const first9 = parseInt(d.slice(0, 9), 10);
+      const check = parseInt(d.slice(9, 11), 10);
+      if (97 - (first9 % 97) === check) return 0.95;
+      const first9After2000 = parseInt('2' + d.slice(0, 9), 10);
+      if (97 - (first9After2000 % 97) === check) return 0.95;
+      return null;
+    },
+  },
+  // Portuguese NIF (9 digits, weighted MOD-11, context-gated)
+  {
+    type: 'PORTUGUESE_NIF',
+    pattern: /\b\d{9}\b/g,
+    contextKeywords: ['NIF', 'contribuinte', 'fiscal'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 9) return null;
+      if (d[0] === '0') return null;
+      let sum = 0;
+      for (let i = 0; i < 8; i++) sum += parseInt(d[i], 10) * (9 - i);
+      const remainder = sum % 11;
+      const check = remainder < 2 ? 0 : 11 - remainder;
+      return parseInt(d[8], 10) === check ? 0.95 : null;
+    },
+  },
+  // Austrian SVNr (10 digits: XXXXDDMMYY, weighted checksum, context-gated)
+  {
+    type: 'AUSTRIAN_SVNR',
+    pattern: /\b\d{10}\b/g,
+    contextKeywords: ['Sozialversicherung', 'SVNr', 'Versicherungsnummer', 'SV-Nummer'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 10) return null;
+      const weights = [3, 7, 9, 0, 5, 8, 4, 2, 1, 6];
+      let sum = 0;
+      for (let i = 0; i < 10; i++) sum += parseInt(d[i], 10) * weights[i];
+      return sum % 11 === parseInt(d[3], 10) ? 0.95 : null;
+    },
   },
 ];
