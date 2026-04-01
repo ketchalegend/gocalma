@@ -52,7 +52,7 @@ export class TokenService {
       case 'highlight':
         return detection.text; // original text unchanged
       case 'synthesize':
-        return this.synthesizer.synthesize(detection.type);
+        return this.synthesizer.synthesizeConsistent(detection.type, detection.text);
     }
   }
 

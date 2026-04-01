@@ -36,6 +36,7 @@ const PHONE_PREFIXES = [
  */
 export class Synthesizer {
   private counters = new Map<string, number>();
+  private cache: Map<string, string> = new Map();
 
   private next(pool: string[], key: string): string {
     const idx = this.counters.get(key) ?? 0;
@@ -87,5 +88,23 @@ export class Synthesizer {
       default:
         return `[REDACTED]`;
     }
+  }
+
+  /**
+   * Generate a synthetic replacement for the given PII text.
+   * Same input text + type always produces the same output within a document session.
+   */
+  synthesizeConsistent(type: PiiType, originalText: string): string {
+    const key = `${type}:${originalText.toLowerCase().trim()}`;
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    const generated = this.synthesize(type);
+    this.cache.set(key, generated);
+    return generated;
+  }
+
+  resetCache(): void {
+    this.cache.clear();
+    this.counters.clear();
   }
 }
