@@ -21,6 +21,12 @@ export const PII_TYPES = [
   'BELGIAN_NN',
   'PORTUGUESE_NIF',
   'AUSTRIAN_SVNR',
+  'US_SSN',
+  'US_PASSPORT',
+  'UK_PASSPORT',
+  'AWS_ACCESS_KEY',
+  'API_KEY',
+  'PRIVATE_KEY',
 ] as const;
 
 export type PiiType = (typeof PII_TYPES)[number];

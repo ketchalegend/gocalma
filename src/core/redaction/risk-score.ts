@@ -23,6 +23,12 @@ const RISK_WEIGHTS: Record<PiiType, number> = {
   BELGIAN_NN: 5,
   PORTUGUESE_NIF: 5,
   AUSTRIAN_SVNR: 5,
+  US_SSN: 5,
+  US_PASSPORT: 5,
+  UK_PASSPORT: 5,
+  AWS_ACCESS_KEY: 4,
+  API_KEY: 4,
+  PRIVATE_KEY: 4,
 };
 
 export function computeRiskScore(detections: Detection[]): number {

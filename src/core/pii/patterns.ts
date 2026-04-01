@@ -71,6 +71,54 @@ export const REGEX_PATTERNS: RegexPattern[] = [
       return remainder === 1 ? 0.95 : -1; // -1 = keep at base confidence
     },
   },
+  // Country-specific phone patterns (higher confidence than generic)
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+41|0041)[\s.-]?(?:\(0\))?[\s.-]?\d{2}[\s.-]?\d{3}[\s.-]?\d{2}[\s.-]?\d{2}(?!\w)/g,
+    validate: () => 0.95, // Swiss phone
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+49|0049)[\s.-]?\d{2,5}[\s.-]?\d{3,8}(?:[\s.-]?\d{1,5})?(?!\w)/g,
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      return d.length >= 10 && d.length <= 15 ? 0.93 : null; // German phone
+    },
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+33|0033)[\s.-]?\d[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}(?!\w)/g,
+    validate: () => 0.93, // French phone
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+39|0039)[\s.-]?\d{2,3}[\s.-]?\d{3,4}[\s.-]?\d{3,4}(?!\w)/g,
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      return d.length >= 10 && d.length <= 13 ? 0.93 : null; // Italian phone
+    },
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+34|0034)[\s.-]?\d{3}[\s.-]?\d{3}[\s.-]?\d{3}(?!\w)/g,
+    validate: () => 0.93, // Spanish phone
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+44|0044)[\s.-]?\d{4}[\s.-]?\d{6}(?!\w)/g,
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      return d.length >= 10 && d.length <= 13 ? 0.93 : null; // UK phone
+    },
+  },
+  {
+    type: 'PHONE',
+    pattern: /(?<!\w)(?:\+43|0043)[\s.-]?\d{1,4}[\s.-]?\d{3,10}(?!\w)/g,
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      return d.length >= 10 && d.length <= 14 ? 0.93 : null; // Austrian phone
+    },
+  },
   {
     type: 'PHONE',
     pattern: /(?<!\w)(?:\+\d{1,3}|00\d{1,3}|0\d{1,4})[\s()./-]*\d(?:[\d\s()./-]{6,}\d)(?!\w)/g,
@@ -357,5 +405,70 @@ export const REGEX_PATTERNS: RegexPattern[] = [
       for (let i = 0; i < 10; i++) sum += parseInt(d[i], 10) * weights[i];
       return sum % 11 === parseInt(d[3], 10) ? 0.95 : null;
     },
+  },
+
+  // === US & Tech patterns ===
+
+  // US Social Security Number (XXX-XX-XXXX, area code exclusion validation)
+  {
+    type: 'US_SSN',
+    pattern: /\b\d{3}[- ]\d{2}[- ]\d{4}\b/g,
+    contextKeywords: ['SSN', 'social security', 'social security number', 'taxpayer'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 9) return null;
+      const area = parseInt(d.slice(0, 3), 10);
+      const group = parseInt(d.slice(3, 5), 10);
+      const serial = parseInt(d.slice(5, 9), 10);
+      // Reject invalid area codes
+      if (area === 0 || area === 666 || area >= 900) return null;
+      if (group === 0 || serial === 0) return null;
+      // Reject repeating digits
+      if (/^(\d)\1{8}$/.test(d)) return null;
+      return 0.95;
+    },
+  },
+  // US Passport Number (9 digits, context-gated)
+  {
+    type: 'US_PASSPORT',
+    pattern: /\b\d{9}\b/g,
+    contextKeywords: ['passport', 'passport number', 'passport no', 'travel document'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 9) return null;
+      // Reject all-zeros or all-same-digit
+      if (/^(\d)\1{8}$/.test(d)) return null;
+      return 0.90;
+    },
+  },
+  // UK Passport Number (9 digits, context-gated)
+  {
+    type: 'UK_PASSPORT',
+    pattern: /\b\d{9}\b/g,
+    contextKeywords: ['passport', 'HM Passport', 'British passport', 'UK passport'],
+    validate: (match: string) => {
+      const d = match.replace(/\D/g, '');
+      if (d.length !== 9) return null;
+      if (/^(\d)\1{8}$/.test(d)) return null;
+      return 0.90;
+    },
+  },
+  // AWS Access Key ID (starts with AKIA, 20 alphanumeric chars)
+  {
+    type: 'AWS_ACCESS_KEY',
+    pattern: /\bAKIA[0-9A-Z]{16}\b/g,
+    validate: () => 0.98,
+  },
+  // API Keys and tokens (OpenAI, Stripe, GitHub)
+  {
+    type: 'API_KEY',
+    pattern: /\b(?:sk-[a-zA-Z0-9]{20,}|pk_(?:live|test)_[a-zA-Z0-9]{20,}|sk_(?:live|test)_[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36}|gho_[a-zA-Z0-9]{36}|glpat-[a-zA-Z0-9\-_]{20,}|xox[bpras]-[a-zA-Z0-9\-]{10,})\b/g,
+    validate: () => 0.98,
+  },
+  // Private key (PEM header detection)
+  {
+    type: 'PRIVATE_KEY',
+    pattern: /-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/g,
+    validate: () => 0.99,
   },
 ];
