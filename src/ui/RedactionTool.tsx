@@ -222,7 +222,7 @@ export function RedactionTool() {
   const [activeProfile, setActiveProfile] = useState('full-scan');
   const [allowListText, setAllowListText] = useState(() => localStorage.getItem('gocalma:allowList') ?? '');
   const [denyListText, setDenyListText] = useState(() => localStorage.getItem('gocalma:denyList') ?? '');
-  const [globalMode, setGlobalMode] = useState<RedactionMode>('redact');
+  const [globalMode, setGlobalMode] = useState<RedactionMode>('mask');
   const [perTypeMode, setPerTypeMode] = useState<Partial<Record<PiiType, RedactionMode>>>({});
   const [showPerType, setShowPerType] = useState(false);
 
@@ -597,7 +597,7 @@ export function RedactionTool() {
                        >
                          <option value="redact">Redact — black box + token</option>
                          <option value="mask">Mask — J**** S****</option>
-                         <option value="hash">Hash — #a1b2c3</option>
+                         <option value="hash">Hash — ########</option>
                          <option value="highlight">Highlight — mark only</option>
                          <option value="synthesize">Synthesize — fake data</option>
                        </select>
