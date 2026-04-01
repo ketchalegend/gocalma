@@ -63,9 +63,31 @@ Every validator rejects matches that fail the checksum (returns null, match drop
 - Confidence breakdown (high/medium/low) shows detection reliability
 - Displayed as an interactive badge in the review UI before the detection list
 
+### US & International IDs
+- **US SSN** — Area code exclusion (rejects 000, 666, 900+), group/serial validation, repeating-digit rejection, context-gated (requires "SSN" or "social security" nearby)
+- **US Passport** — 9-digit format, context-gated (requires "passport" keyword)
+- **UK Passport** — 9-digit format, context-gated (requires "passport" or "HM Passport" keyword)
+
+### Technology Secrets
+- **AWS Access Keys** — Detects AKIA-prefixed 20-char keys with 0.98 confidence
+- **API Keys** — OpenAI (sk-), Stripe (sk_live_, pk_live_), GitHub PATs (ghp_), GitHub OAuth (gho_), GitLab PATs (glpat-), Slack tokens (xox[bpras]-)
+- **Private Keys** — PEM header detection (RSA, EC, DSA, OPENSSH private key headers)
+
+### Country-Specific Phone Patterns
+7 country-specific phone formats replacing the single generic regex:
+- Swiss (+41), German (+49), French (+33), Italian (+39), Spanish (+34), UK (+44), Austrian (+43)
+- Each with format-specific validation and higher confidence than the generic fallback
+- Generic phone pattern remains as fallback for other country codes
+
+### Name & Address Detection Improvements
+- Fixed recipient context rule capturing field labels ("Name") instead of actual names ("Marco Bianchi")
+- Fixed name rule crossing newlines and greedily capturing the next field label
+- Added Romance-language address patterns (Via/Rue/Calle/Piazza/Boulevard + name + number) for Italian, French, and Spanish addresses
+
 ### Metrics After Phase 2
 
 - Core text-PDF macro recall: **100.00%** (maintained)
-- Unit tests: **170+ passing** (up from 130)
-- 10 new European ID types validated with mathematical checksum proof
-- GoCalma now validates more European ID types with checksums than any browser-based competitor
+- Unit tests: **213 passing** (up from 130)
+- 16 new PII types with validation (10 European IDs + US SSN + passports + 3 tech secret types)
+- 7 country-specific phone patterns replacing single generic regex
+- GoCalma now detects more PII types with validation than any browser-based competitor
