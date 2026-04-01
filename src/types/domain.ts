@@ -132,10 +132,12 @@ export interface RedactionProfile {
   description: string;
   enabledTypes: PiiType[];
   defaultMode: RedactionMode;
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>;
 }
 
 export interface RedactionOptions {
   mode: RedactionMode;
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>;
   password?: string;
   flattenPages?: boolean;
 }

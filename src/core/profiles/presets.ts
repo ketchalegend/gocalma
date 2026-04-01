@@ -33,6 +33,12 @@ export const BUILTIN_PROFILES: RedactionProfile[] = [
     description: 'Patient data: names, dates, IDs, insurance numbers, addresses. Aligned with HIPAA Safe Harbor.',
     enabledTypes: ['PERSON', 'DATE_OF_BIRTH', 'ADDRESS', 'PHONE', 'EMAIL', 'AVS_NUMBER', 'PATIENT_ID', 'INSURANCE_NUMBER', 'IBAN'],
     defaultMode: 'redact',
+    perTypeMode: {
+      PERSON: 'mask',
+      DATE_OF_BIRTH: 'redact',
+      PATIENT_ID: 'redact',
+      INSURANCE_NUMBER: 'redact',
+    },
   },
   {
     id: 'financial',
@@ -40,6 +46,11 @@ export const BUILTIN_PROFILES: RedactionProfile[] = [
     description: 'Financial data: credit cards, IBANs, account numbers, names.',
     enabledTypes: ['CREDIT_CARD', 'IBAN', 'PERSON', 'ADDRESS', 'PHONE', 'EMAIL'],
     defaultMode: 'redact',
+    perTypeMode: {
+      CREDIT_CARD: 'redact',
+      IBAN: 'hash',
+      PERSON: 'mask',
+    },
   },
   {
     id: 'tech-secrets',

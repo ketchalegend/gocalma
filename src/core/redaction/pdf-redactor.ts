@@ -1,5 +1,5 @@
 import { PDFDocument, rgb } from 'pdf-lib';
-import type { Detection, RedactionMode } from '../../types/domain';
+import type { Detection, PiiType, RedactionMode } from '../../types/domain';
 import { assertPdfHeader } from '../pdf/guards';
 import { scrubMetadata } from './metadata-scrub';
 
@@ -27,12 +27,12 @@ export async function applyVisualRedactions(
   pdfBytes: Uint8Array,
   approvedDetections: Detection[],
   mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
 ): Promise<Uint8Array> {
   const stableBytes = Uint8Array.from(pdfBytes);
   assertPdfHeader(stableBytes, 'Visual redaction');
   const pdfDoc = await PDFDocument.load(stableBytes);
   const pages = pdfDoc.getPages();
-  const style = getModeStyle(mode);
 
   for (const detection of approvedDetections) {
     if (detection.source === 'ocr') continue;
@@ -41,6 +41,9 @@ export async function applyVisualRedactions(
 
     // Skip detections with no valid coordinates
     if (detection.bbox.x === 0 && detection.bbox.y === 0 && detection.bbox.width === 0 && detection.bbox.height === 0) continue;
+
+    const effectiveMode = perTypeMode?.[detection.type] ?? mode;
+    const style = getModeStyle(effectiveMode);
 
     const segments =
       detection.segments && detection.segments.length > 0

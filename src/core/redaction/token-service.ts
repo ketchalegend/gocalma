@@ -56,7 +56,7 @@ export class TokenService {
     }
   }
 
-  tokenizePage(page: number, text: string, detections: Detection[], mode: RedactionMode = 'redact'): TokenizedPage {
+  tokenizePage(page: number, text: string, detections: Detection[], mode: RedactionMode = 'redact', perTypeMode?: Partial<Record<PiiType, RedactionMode>>): TokenizedPage {
     const ranged = [...detections]
       .filter((d) => typeof d.start === 'number' && typeof d.end === 'number')
       .sort((a, b) => (b.start ?? 0) - (a.start ?? 0));
@@ -71,7 +71,8 @@ export class TokenService {
     for (const detection of ranged) {
       if (typeof detection.start !== 'number' || typeof detection.end !== 'number') continue;
 
-      const token = mode === 'redact' ? this.createToken(detection.type) : this.transformValue(mode, detection);
+      const effectiveMode = perTypeMode?.[detection.type] ?? mode;
+      const token = effectiveMode === 'redact' ? this.createToken(detection.type) : this.transformValue(effectiveMode, detection);
       redactedText = `${redactedText.slice(0, detection.start)}${token}${redactedText.slice(detection.end)}`;
 
       rangedMappings.push({
@@ -88,7 +89,8 @@ export class TokenService {
       const matchIndex = this.findTextOccurrence(redactedText, detection.text);
       if (matchIndex < 0) continue;
 
-      const token = mode === 'redact' ? this.createToken(detection.type) : this.transformValue(mode, detection);
+      const effectiveMode = perTypeMode?.[detection.type] ?? mode;
+      const token = effectiveMode === 'redact' ? this.createToken(detection.type) : this.transformValue(effectiveMode, detection);
       redactedText = `${redactedText.slice(0, matchIndex)}${token}${redactedText.slice(matchIndex + detection.text.length)}`;
       textMappings.push({
         token,

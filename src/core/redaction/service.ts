@@ -11,7 +11,7 @@ export async function createRedactionPackage(
   approvedDetections: Detection[],
   options: RedactionOptions = { mode: 'redact' },
 ): Promise<RedactionResult> {
-  const { mode, password, flattenPages } = options;
+  const { mode, perTypeMode, password, flattenPages } = options;
   const tokenService = new TokenService();
 
   const mappingsByPage = new Map<number, TokenMappingEntry[]>();
@@ -20,7 +20,7 @@ export async function createRedactionPackage(
   for (const page of pdf.pages) {
     const onPage = approvedDetections.filter((d) => d.page === page.page);
     const previewText = page.text.trim().length > 0 ? page.text : (page.ocrText ?? '');
-    const tokenized = tokenService.tokenizePage(page.page, previewText, onPage, mode);
+    const tokenized = tokenService.tokenizePage(page.page, previewText, onPage, mode, perTypeMode);
     mappingsByPage.set(page.page, tokenized.mappings);
     redactedTextByPage.push(tokenized.redactedText);
   }
@@ -30,7 +30,7 @@ export async function createRedactionPackage(
   const visualRedactedBytes =
     typeof document !== 'undefined' && textDetections.length > 0
       ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf)
-      : await applyVisualRedactions(pdf.bytes, textDetections, mode);
+      : await applyVisualRedactions(pdf.bytes, textDetections, mode, perTypeMode);
   const ocrDetections = approvedDetections.filter((d) => d.source === 'ocr');
   let redactedPdfBytes = await applyOcrOverlayRedactions(visualRedactedBytes, ocrDetections, pdf);
 
