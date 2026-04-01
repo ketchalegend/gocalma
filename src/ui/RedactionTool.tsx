@@ -6,7 +6,9 @@ import { createRedactionPackage } from '../core/redaction/service';
 import { downloadBlob } from './download';
 import { decryptOriginalPdfBytes, matchesRedactedPdf, parseKeyFile } from '../core/security/key-manager';
 import { restoreRedactedText } from '../core/redaction/unredact';
-import { OCR_FORCE_DISABLED } from '../core/ocr/feature-flag';
+import { OCR_FORCE_DISABLED, FACE_DETECTION_ENABLED, SIGNATURE_DETECTION_ENABLED } from '../core/ocr/feature-flag';
+import { findPhotoRegions } from '../core/detection/face-detector';
+import { findSignatureKeywords, isLikelySignatureRegion } from '../core/detection/signature-detector';
 import { detectOcrDetections } from '../core/ocr/ocr-detector';
 import { useFilesProcessed } from './FilesProcessedContext';
 import { computePrivacyScore } from '../core/redaction/risk-score';
@@ -217,6 +219,8 @@ export function RedactionTool() {
   const privacyScore = useMemo(() => computePrivacyScore(detections), [detections]);
   const [enableNer, setEnableNer] = useState<boolean>(true);
   const [aggressiveLineMode, setAggressiveLineMode] = useState<boolean>(false);
+  const [enableFaceDetection, setEnableFaceDetection] = useState(false);
+  const [enableSignatureDetection, setEnableSignatureDetection] = useState(false);
   const [nerModel, setNerModel] = useState<'multilingual-hrl'>('multilingual-hrl');
   const [restorePayload, setRestorePayload] = useState<KeyFilePayload | null>(null);
   const [activeProfile, setActiveProfile] = useState('full-scan');
@@ -319,7 +323,85 @@ export function RedactionTool() {
            setWarning(`OCR detection failed: ${msg}. Text-based detections still applied.`);
          }
        }
-       const deduped = deduplicateMergedDetections([...found, ...ocrFound]);
+       // Visual detection: faces and signatures
+      const visualFound: Detection[] = [];
+      if ((enableFaceDetection && FACE_DETECTION_ENABLED) || (enableSignatureDetection && SIGNATURE_DETECTION_ENABLED)) {
+        setProcessingStep('Running visual detection (faces/signatures)...');
+        try {
+          const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+          const doc = await getDocument({ data: Uint8Array.from(extracted.bytes) }).promise;
+
+          for (let pageNum = 1; pageNum <= doc.numPages; pageNum++) {
+            const pdfPage = await doc.getPage(pageNum);
+            const viewport = pdfPage.getViewport({ scale: 2 });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) continue;
+            await pdfPage.render({ canvas, viewport, canvasContext: ctx }).promise;
+
+            const unscaledVp = pdfPage.getViewport({ scale: 1 });
+            const pageWidth = unscaledVp.width;
+            const pageHeight = unscaledVp.height;
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+            if (enableFaceDetection && FACE_DETECTION_ENABLED) {
+              const photoRegions = findPhotoRegions(imageData.data, canvas.width, canvas.height);
+              for (const region of photoRegions) {
+                const xScale = pageWidth / canvas.width;
+                const yScale = pageHeight / canvas.height;
+                visualFound.push({
+                  id: `face-${pageNum}-${region.x}-${region.y}`,
+                  type: 'FACE',
+                  text: '[Photo/Face detected]',
+                  page: pageNum,
+                  bbox: {
+                    x: region.x * xScale,
+                    y: pageHeight - (region.y + region.height) * yScale,
+                    width: region.width * xScale,
+                    height: region.height * yScale,
+                  },
+                  confidence: 0.75,
+                  source: 'visual',
+                  explain: 'Photo region detected via skin-tone pixel analysis',
+                });
+              }
+            }
+
+            if (enableSignatureDetection && SIGNATURE_DETECTION_ENABLED) {
+              const pageText = extracted.pages[pageNum - 1]?.text ?? '';
+              const sigKeywords = findSignatureKeywords(pageText);
+              if (sigKeywords.length > 0) {
+                const sigRegionY = Math.floor(canvas.height * 0.6);
+                const sigRegionH = canvas.height - sigRegionY;
+                const sigData = ctx.getImageData(0, sigRegionY, canvas.width, sigRegionH);
+                if (isLikelySignatureRegion(sigData.data, canvas.width, sigRegionH)) {
+                  const yScale = pageHeight / canvas.height;
+                  visualFound.push({
+                    id: `sig-${pageNum}`,
+                    type: 'SIGNATURE',
+                    text: '[Signature detected]',
+                    page: pageNum,
+                    bbox: {
+                      x: 0,
+                      y: pageHeight - (sigRegionY + sigRegionH) * yScale,
+                      width: pageWidth,
+                      height: sigRegionH * yScale,
+                    },
+                    confidence: 0.7,
+                    source: 'visual',
+                    explain: `Signature keyword "${sigKeywords[0].keyword}" found + ink density match`,
+                  });
+                }
+              }
+            }
+          }
+        } catch (visualErr) {
+          console.warn('[Visual] Detection failed:', visualErr);
+        }
+      }
+       const deduped = deduplicateMergedDetections([...found, ...ocrFound, ...visualFound]);
        const merged = filterByAllowList(deduped, parsedAllowList);
 
        incrementFilesProcessed();
@@ -504,6 +586,28 @@ export function RedactionTool() {
                        <div>
                          <strong>Aggressive privacy mode</strong>
                          <p>Expand redaction to full lines containing any detected PII.</p>
+                       </div>
+                     </label>
+                     <label className="toggle-card">
+                       <input
+                         type="checkbox"
+                         checked={enableFaceDetection}
+                         onChange={(event) => setEnableFaceDetection(event.currentTarget.checked)}
+                       />
+                       <div>
+                         <strong>Face/photo detection</strong>
+                         <p>Detect and redact photographs that may contain faces.</p>
+                       </div>
+                     </label>
+                     <label className="toggle-card">
+                       <input
+                         type="checkbox"
+                         checked={enableSignatureDetection}
+                         onChange={(event) => setEnableSignatureDetection(event.currentTarget.checked)}
+                       />
+                       <div>
+                         <strong>Signature detection</strong>
+                         <p>Detect handwritten signatures near signature fields.</p>
                        </div>
                      </label>
                    </div>

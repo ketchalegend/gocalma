@@ -7,3 +7,9 @@ export const OCR_FORCE_DISABLED = ocrFlag === 'false';
 
 // Kept for backward compatibility — always true unless force-disabled.
 export const OCR_ENABLED = !OCR_FORCE_DISABLED;
+
+const faceFlag = import.meta.env?.VITE_ENABLE_FACE_DETECTION;
+export const FACE_DETECTION_ENABLED = faceFlag !== 'false';
+
+const sigFlag = import.meta.env?.VITE_ENABLE_SIGNATURE_DETECTION;
+export const SIGNATURE_DETECTION_ENABLED = sigFlag !== 'false';
