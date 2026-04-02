@@ -14,11 +14,9 @@ function BrandBar() {
       <div className="brand-badges">
         <span className="trust-badge trust-badge--zero">
           <span className="zero-dot" />
-          0 bytes sent to any server
+          0 bytes sent
         </span>
         <span className="trust-badge">100% recall</span>
-        <span className="trust-badge">0 production CVEs</span>
-        <span className="trust-badge">AES-GCM encrypted</span>
         {count > 0 && (
           <span className="trust-badge">
             {count} file{count !== 1 ? 's' : ''} processed
