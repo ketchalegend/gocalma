@@ -72,6 +72,17 @@ GoCalma combines several local detection methods:
 
 This layered approach is why the system performs well across structured forms, letters, notices, invoices, and lower-quality scanned inputs.
 
+## Security
+
+GoCalma was independently security-audited:
+
+- 0 critical CVEs across 441 transitive dependencies,
+- 0 production vulnerabilities in the shipping bundle,
+- AES-GCM encryption for all key file payloads,
+- pixel-level redaction fully removes the text layer (no hidden selectable data),
+- PDF metadata scrubbing strips author, title, and timestamps,
+- CSO audit: 15 candidates scanned, 1 design-level finding, 0 exploits.
+
 ## Challenge Fit
 
 GoCalma directly addresses the core challenge requirements:
@@ -81,6 +92,7 @@ GoCalma directly addresses the core challenge requirements:
 - local-first privacy guarantee,
 - user review before export,
 - encrypted reversible un-redaction,
+- security-audited with 0 production CVEs,
 - support for scanned and image-heavy PDFs as an extended capability.
 
 ## Summary

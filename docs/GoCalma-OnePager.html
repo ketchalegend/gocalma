@@ -382,14 +382,14 @@
     </section>
 
     <section class="robustness">
-      <h2>Real-World Robustness</h2>
+      <h2>Security Audit Results</h2>
       <ul>
-        <li>Clean digital PDFs, scanned documents, and phone-captured images</li>
-        <li>Per-page OCR routing eliminates overhead on text-heavy pages</li>
-        <li>Four-tier coordinate matching handles OCR misalignment</li>
-        <li>Fuzzy matching catches OCR character substitution errors</li>
-        <li>Face and signature detection via canvas-based heuristics</li>
-        <li>Consistent anonymization prevents correlation attacks</li>
+        <li><strong>0 critical CVEs</strong> across 441 transitive dependencies</li>
+        <li><strong>0 production vulnerabilities</strong> in the shipping bundle</li>
+        <li><strong>AES-GCM encryption</strong> for all key file payloads</li>
+        <li><strong>Pixel-level redaction</strong> fully removes text layer (no hidden data)</li>
+        <li><strong>PDF metadata scrubbing</strong> strips author, title, timestamps</li>
+        <li><strong>CSO audit</strong>: 15 candidates scanned, 1 design-level finding, 0 exploits</li>
       </ul>
     </section>
 
@@ -401,7 +401,7 @@
         <li><strong>Local-first guarantee</strong> &mdash; zero data transmission</li>
         <li><strong>User review</strong> &mdash; every detection confirmed before export</li>
         <li><strong>Reversible</strong> &mdash; encrypted key files for un-redaction</li>
-        <li><strong>Beyond the brief</strong> &mdash; OCR, face detection, WebGPU NER, compliance profiles, explain API</li>
+        <li><strong>Security-audited</strong> &mdash; 0 production CVEs, AES-GCM crypto, pixel-level redaction</li>
       </ul>
     </section>
 

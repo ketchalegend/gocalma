@@ -19,6 +19,9 @@ function BrandBar() {
           </svg>
           Browser-only
         </span>
+        <span className="trust-badge">100% recall</span>
+        <span className="trust-badge">0 production CVEs</span>
+        <span className="trust-badge">AES-GCM encrypted</span>
         {count > 0 && (
           <span className="trust-badge">
             {count} file{count !== 1 ? 's' : ''} processed

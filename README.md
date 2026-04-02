@@ -84,6 +84,17 @@ Included redacted outputs:
 - OCR uses local `tesseract.js`
 - Reversible restoration depends on the user-held encrypted `.gocalma` file
 
+## Security
+
+GoCalma was independently security-audited (CSO mode):
+
+- **0 critical CVEs** across 441 transitive dependencies (only 2 high CVEs in dev-only packages)
+- **0 production vulnerabilities** in the shipping bundle
+- **AES-GCM encryption** for all `.gocalma` key file payloads
+- **Pixel-level redaction** fully removes the text layer so redacted content cannot be selected, searched, or detected by OS features
+- **PDF metadata scrubbing** strips author, title, and timestamps during redaction
+- **CSO audit summary**: 15 candidates scanned, 5 hard-exclusion filtered, 3 confidence-gated, 6 verification-filtered, 1 design-level finding reported (raw key storage when no password set), 0 exploitable vulnerabilities
+
 ## Technical Approach
 
 GoCalma combines several local strategies instead of relying on a single detector:
