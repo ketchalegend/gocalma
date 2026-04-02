@@ -8,7 +8,7 @@ import { decryptOriginalPdfBytes, matchesRedactedPdf, parseKeyFile } from '../co
 import { restoreRedactedText } from '../core/redaction/unredact';
 import { OCR_FORCE_DISABLED, FACE_DETECTION_ENABLED, SIGNATURE_DETECTION_ENABLED } from '../core/ocr/feature-flag';
 import { findPhotoRegions } from '../core/detection/face-detector';
-import { findSignatureKeywords, isLikelySignatureRegion } from '../core/detection/signature-detector';
+import { detectSignatureRegions } from '../core/detection/signature-detector';
 import { detectOcrDetections } from '../core/ocr/ocr-detector';
 import { useFilesProcessed } from './FilesProcessedContext';
 import { computePrivacyScore } from '../core/redaction/risk-score';
@@ -445,30 +445,29 @@ export function RedactionTool() {
             }
 
             if (enableSignatureDetection && SIGNATURE_DETECTION_ENABLED) {
-              const pageText = extracted.pages[pageNum - 1]?.text ?? '';
-              const sigKeywords = findSignatureKeywords(pageText);
-              if (sigKeywords.length > 0) {
-                const sigRegionY = Math.floor(canvas.height * 0.6);
-                const sigRegionH = canvas.height - sigRegionY;
-                const sigData = ctx.getImageData(0, sigRegionY, canvas.width, sigRegionH);
-                if (isLikelySignatureRegion(sigData.data, canvas.width, sigRegionH)) {
-                  const yScale = pageHeight / canvas.height;
-                  visualFound.push({
-                    id: `sig-${pageNum}`,
-                    type: 'SIGNATURE',
-                    text: '[Signature detected]',
-                    page: pageNum,
-                    bbox: {
-                      x: 0,
-                      y: pageHeight - (sigRegionY + sigRegionH) * yScale,
-                      width: pageWidth,
-                      height: sigRegionH * yScale,
-                    },
-                    confidence: 0.7,
-                    source: 'visual',
-                    explain: `Signature keyword "${sigKeywords[0].keyword}" found + ink density match`,
-                  });
-                }
+              const pageItems = extracted.pages[pageNum - 1]?.items ?? [];
+              const sigRegions = detectSignatureRegions(
+                pageItems, imageData.data,
+                canvas.width, canvas.height,
+                pageWidth, pageHeight,
+              );
+              for (let si = 0; si < sigRegions.length; si++) {
+                const sig = sigRegions[si];
+                visualFound.push({
+                  id: `sig-${pageNum}-${si}`,
+                  type: 'SIGNATURE',
+                  text: '[Signature detected]',
+                  page: pageNum,
+                  bbox: {
+                    x: sig.x,
+                    y: sig.y,
+                    width: sig.width,
+                    height: sig.height,
+                  },
+                  confidence: sig.confidence,
+                  source: 'visual',
+                  explain: `Signature keyword "${sig.keyword}" found + localized ink density match`,
+                });
               }
             }
           }

@@ -34,6 +34,8 @@ export async function createRedactionPackage(
   }
 
   const textDetections = approvedDetections.filter((d) => d.source !== 'ocr');
+  const sigDetections = approvedDetections.filter(d => d.type === 'SIGNATURE');
+  console.log(`[REDACT-DEBUG] Total approved: ${approvedDetections.length}, textDetections: ${textDetections.length}, SIGNATURE detections: ${sigDetections.length}`, sigDetections.map(d => ({ page: d.page, source: d.source, bbox: d.bbox })));
   const visualRedactedBytes =
     typeof document !== 'undefined' && textDetections.length > 0
       ? await applyPixelLevelRedactionsForText(pdf.bytes, textDetections, pdf, mode, perTypeMode, replacementMap)
