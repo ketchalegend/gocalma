@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "docId": "hospital-invoice",
   "fileName": "sample_hospital_invoice_synthetic.pdf",
-  "generatedAt": "2026-03-12T10:00:00.000Z",
+  "generatedAt": "2026-04-02T10:00:00.000Z",
   "entities": [
     { "id": "gt-0001", "docId": "hospital-invoice", "page": 1, "type": "PERSON", "text": "Lara Meier", "source": "text" },
     { "id": "gt-0002", "docId": "hospital-invoice", "page": 1, "type": "DATE_OF_BIRTH", "text": "1991-07-14", "source": "text" },
@@ -14,6 +14,9 @@
     { "id": "gt-0008", "docId": "hospital-invoice", "page": 1, "type": "ID_NUMBER", "text": "CLM-2026-02-771204", "source": "text" },
     { "id": "gt-0009", "docId": "hospital-invoice", "page": 1, "type": "IBAN", "text": "CH44 3199 9123 0000 5512 8", "source": "text" },
     { "id": "gt-0010", "docId": "hospital-invoice", "page": 1, "type": "EMAIL", "text": "billing@stcalma.example", "source": "text" },
-    { "id": "gt-0011", "docId": "hospital-invoice", "page": 2, "type": "PHONE", "text": "+41 44 555 90 10", "source": "text" }
+    { "id": "gt-0011", "docId": "hospital-invoice", "page": 2, "type": "PHONE", "text": "+41 44 555 90 10", "source": "text" },
+    { "id": "gt-0012", "docId": "hospital-invoice", "page": 2, "type": "PERSON", "text": "Lara Meier", "source": "text", "notes": "Patient name repeated on page 2" },
+    { "id": "gt-0013", "docId": "hospital-invoice", "page": 2, "type": "PATIENT_ID", "text": "PT-49302817", "source": "text", "notes": "Patient ID repeated on page 2" },
+    { "id": "gt-0014", "docId": "hospital-invoice", "page": 2, "type": "ID_NUMBER", "text": "CLM-2026-02-771204", "source": "text", "notes": "Claim number repeated on page 2" }
   ]
 }
