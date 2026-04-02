@@ -1,31 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
 :root {
-  font-family: "Geist", system-ui, sans-serif;
-  color: #f3eadf;
-  background:
-    radial-gradient(circle at top left, rgba(177, 109, 62, 0.3), transparent 28%),
-    radial-gradient(circle at 82% 18%, rgba(52, 103, 96, 0.18), transparent 24%),
-    linear-gradient(135deg, #111111 0%, #191716 45%, #211d1b 100%);
-  --bg: #141210;
-  --panel: rgba(28, 25, 23, 0.86);
-  --panel-strong: rgba(36, 31, 28, 0.95);
-  --panel-soft: rgba(246, 235, 220, 0.06);
-  --line: rgba(243, 234, 223, 0.12);
-  --line-strong: rgba(243, 234, 223, 0.24);
-  --text: #f3eadf;
-  --muted: #cdbfb1;
-  --accent: #d89a5b;
-  --accent-strong: #efb06c;
-  --accent-ink: #25160b;
-  --ok: #8cd0a7;
-  --info: #8ac8d8;
-  --danger: #ef9f9f;
-  --shadow: 0 28px 80px rgba(0, 0, 0, 0.28);
-  --score-clean: rgba(140, 208, 167, 0.15);
-  --score-low: rgba(138, 200, 216, 0.15);
-  --score-medium: rgba(216, 154, 91, 0.15);
-  --score-high: rgba(239, 159, 159, 0.15);
-  --score-critical: rgba(239, 100, 100, 0.15);
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+  font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+  color: #EAEAEA;
+  background: #0A0A0A;
+  --bg: #0A0A0A;
+  --panel: #111111;
+  --panel-strong: #1A1A1A;
+  --panel-soft: rgba(234, 234, 234, 0.04);
+  --line: rgba(234, 234, 234, 0.15);
+  --line-strong: rgba(234, 234, 234, 0.3);
+  --text: #EAEAEA;
+  --muted: #777777;
+  --accent: #E61919;
+  --accent-strong: #FF2A2A;
+  --accent-ink: #EAEAEA;
+  --ok: #4AF626;
+  --info: #EAEAEA;
+  --danger: #E61919;
+  --shadow: none;
+  --score-clean: rgba(74, 246, 38, 0.08);
+  --score-low: rgba(234, 234, 234, 0.06);
+  --score-medium: rgba(230, 25, 25, 0.08);
+  --score-high: rgba(230, 25, 25, 0.12);
+  --score-critical: rgba(230, 25, 25, 0.18);
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+  --font-display: "Inter", "Archivo", system-ui, sans-serif;
 }
 
 * {
@@ -41,7 +41,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   color: var(--text);
-  background: transparent;
+  background: var(--bg);
 }
 
 body::before {
@@ -49,11 +49,14 @@ body::before {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(circle at center, black, transparent 80%);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.08) 2px,
+    rgba(0, 0, 0, 0.08) 4px
+  );
+  z-index: 9999;
 }
 
 a {
@@ -73,9 +76,8 @@ a {
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 0;
   background: var(--panel);
-  backdrop-filter: blur(18px);
 }
 
 .brand-identity {
@@ -90,10 +92,12 @@ a {
 
 .brand-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: clamp(1.4rem, 2vw, 1.8rem);
-  font-weight: 700;
+  font-weight: 900;
   letter-spacing: -0.03em;
   line-height: 1;
+  text-transform: uppercase;
 }
 
 .brand-tagline {
@@ -101,6 +105,8 @@ a {
   margin: 0;
   color: var(--muted);
   font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .brand-badges {
@@ -115,11 +121,12 @@ a {
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--panel-soft);
   font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ok);
   white-space: nowrap;
 }
@@ -128,17 +135,13 @@ a {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 1rem;
   background: var(--panel);
-  backdrop-filter: blur(18px);
-  box-shadow: var(--shadow);
 }
 
 .workflow-panel::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), transparent 28%, transparent 72%, rgba(216, 154, 91, 0.08));
+  content: none;
 }
 
 .eyebrow {
@@ -146,9 +149,9 @@ a {
   text-transform: uppercase;
   letter-spacing: 0.22em;
   font-size: 0.72rem;
+  font-family: var(--font-mono);
   color: var(--accent);
 }
-
 
 .panel-intro,
 .meta-row span,
@@ -167,13 +170,20 @@ a {
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
+  font-family: var(--font-mono);
   color: var(--accent);
 }
 
 .panel-heading h3,
 .workflow-steps h2 {
   display: block;
-  letter-spacing: -0.02em;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.9rem, 2vw, 2.4rem);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 0.9;
+  text-transform: uppercase;
 }
 
 .workflow-shell {
@@ -192,19 +202,8 @@ a {
   gap: 1.2rem;
 }
 
-.workflow-panel {
-  border-radius: 24px;
-  padding: 1rem;
-}
-
 .workflow-main {
   min-width: 0;
-}
-
-.panel-heading h3,
-.workflow-steps h2 {
-  margin: 0;
-  font-size: clamp(1.9rem, 2vw, 2.4rem);
 }
 
 .panel-intro {
@@ -226,9 +225,9 @@ a {
   grid-template-columns: 3rem 1fr;
   gap: 0.75rem;
   padding: 0.75rem;
-  border-radius: 16px;
+  border-radius: 0;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--panel-soft);
 }
 
 .stage-item strong {
@@ -243,8 +242,8 @@ a {
 }
 
 .stage-current {
-  border-color: rgba(216, 154, 91, 0.5);
-  background: rgba(216, 154, 91, 0.12);
+  border-color: var(--accent);
+  background: rgba(230, 25, 25, 0.08);
 }
 
 .stage-done .stage-index {
@@ -271,12 +270,12 @@ a {
 
 .tab-nav {
   display: inline-flex;
-  gap: 0.45rem;
+  gap: 0;
   margin: 0 0 0.6rem;
-  padding: 0.35rem;
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: 0;
+  background: var(--panel);
 }
 
 button,
@@ -286,45 +285,43 @@ select {
 }
 
 button {
-  border: 1px solid rgba(216, 154, 91, 0.28);
-  background: linear-gradient(180deg, rgba(239, 176, 108, 0.98), rgba(216, 154, 91, 0.92));
+  border: 1px solid var(--accent);
+  background: var(--accent);
   color: var(--accent-ink);
   padding: 0.75rem 1rem;
-  border-radius: 8px;
+  border-radius: 0;
   cursor: pointer;
   font-weight: 700;
-  transition:
-    transform 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease,
-    background 180ms ease;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  transition: background 180ms ease, border-color 180ms ease;
 }
 
 button:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 30px rgba(216, 154, 91, 0.18);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 
 button.active,
 button.tab-active {
-  background: linear-gradient(180deg, rgba(243, 234, 223, 0.18), rgba(243, 234, 223, 0.1));
+  background: var(--panel-strong);
   color: var(--text);
   border-color: var(--line-strong);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 button.secondary-btn {
   background: transparent;
-  border-color: var(--line-strong);
+  border: 1px solid var(--line-strong);
   color: var(--text);
-  box-shadow: none;
+}
+
+button.secondary-btn:hover {
+  border-color: var(--text);
 }
 
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
 }
 
 .file-input {
@@ -339,8 +336,8 @@ button:disabled {
   position: relative;
   z-index: 1;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 0;
+  background: var(--panel-soft);
   padding: 1rem;
 }
 
@@ -353,6 +350,8 @@ button:disabled {
 .file-input-title {
   font-size: 1.05rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .upload-layout {
@@ -368,10 +367,8 @@ button:disabled {
   justify-content: center;
   text-align: center;
   border: 2px dashed var(--line-strong);
-  border-radius: 24px;
-  background:
-    radial-gradient(circle at 50% 40%, rgba(216, 154, 91, 0.08), transparent 60%),
-    rgba(255, 255, 255, 0.02);
+  border-radius: 0;
+  background: var(--panel-soft);
   cursor: pointer;
   transition: border-color 200ms ease, background 200ms ease;
   padding: 2rem;
@@ -380,9 +377,7 @@ button:disabled {
 .upload-dropzone:hover,
 .upload-dropzone.drag-over {
   border-color: var(--accent);
-  background:
-    radial-gradient(circle at 50% 40%, rgba(216, 154, 91, 0.15), transparent 60%),
-    rgba(255, 255, 255, 0.04);
+  background: rgba(230, 25, 25, 0.06);
 }
 
 label.upload-dropzone input[type="file"] {
@@ -405,6 +400,8 @@ label.upload-dropzone input[type="file"] {
   font-size: 1.1rem;
   font-weight: 600;
   margin-bottom: 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .upload-hint {
@@ -425,14 +422,14 @@ label.upload-dropzone input[type="file"] {
   font-weight: 500;
   font-size: 0.85rem;
   padding: 0.5rem 1rem;
-  border-radius: 8px;
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .options-toggle:hover {
   color: var(--text);
   border-color: var(--line-strong);
-  transform: none;
-  box-shadow: none;
 }
 
 .chevron-open {
@@ -457,8 +454,8 @@ label.upload-dropzone input[type="file"] {
   font: inherit;
   font-size: 0.85rem;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: rgba(16, 14, 13, 0.8);
+  border-radius: 0;
+  background: var(--bg);
   color: var(--text);
   padding: 0.75rem;
 }
@@ -510,14 +507,16 @@ label.upload-dropzone input[type="file"] {
   font-weight: 600;
   font-size: 0.85rem;
   white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .review-select {
   flex: 1;
   padding: 0.5rem 0.75rem;
-  border-radius: 8px;
+  border-radius: 0;
   border: 1px solid var(--line-strong);
-  background: rgba(16, 14, 13, 0.8);
+  background: var(--bg);
   color: var(--text);
   font-size: 0.85rem;
 }
@@ -540,8 +539,8 @@ label.upload-dropzone input[type="file"] {
   gap: 0.5rem;
   margin-bottom: 1rem;
   padding: 0.75rem;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 0;
+  background: var(--panel-soft);
   border: 1px solid var(--line);
 }
 
@@ -555,9 +554,11 @@ label.upload-dropzone input[type="file"] {
   font-size: 0.8rem;
   min-width: 120px;
   color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-/* Privacy score badge — dark theme */
+/* Privacy score badge */
 .privacy-badge {
   display: flex;
   align-items: center;
@@ -565,7 +566,7 @@ label.upload-dropzone input[type="file"] {
   width: 100%;
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
-  border-radius: 16px;
+  border-radius: 0;
   cursor: pointer;
   text-align: left;
   border: 1px solid var(--line);
@@ -574,32 +575,31 @@ label.upload-dropzone input[type="file"] {
 
 .privacy-badge-clean {
   background: var(--score-clean);
-  border-color: rgba(140, 208, 167, 0.3);
+  border-color: rgba(74, 246, 38, 0.3);
 }
 
 .privacy-badge-low {
   background: var(--score-low);
-  border-color: rgba(138, 200, 216, 0.3);
+  border-color: rgba(234, 234, 234, 0.2);
 }
 
 .privacy-badge-medium {
   background: var(--score-medium);
-  border-color: rgba(216, 154, 91, 0.3);
+  border-color: rgba(230, 25, 25, 0.3);
 }
 
 .privacy-badge-high {
   background: var(--score-high);
-  border-color: rgba(239, 159, 159, 0.3);
+  border-color: rgba(230, 25, 25, 0.4);
 }
 
 .privacy-badge-critical {
   background: var(--score-critical);
-  border-color: rgba(239, 100, 100, 0.3);
+  border-color: rgba(230, 25, 25, 0.5);
 }
 
 .privacy-badge:hover {
   transform: none;
-  box-shadow: none;
 }
 
 .privacy-badge-score {
@@ -621,7 +621,8 @@ label.upload-dropzone input[type="file"] {
   font-weight: 700;
   text-transform: uppercase;
   font-size: 0.72rem;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
   color: var(--accent);
 }
 
@@ -636,7 +637,7 @@ label.upload-dropzone input[type="file"] {
   padding: 0.75rem 1rem;
   margin-bottom: 1rem;
   background: var(--panel-soft);
-  border-radius: 16px;
+  border-radius: 0;
   font-size: 0.85rem;
   border: 1px solid var(--line);
 }
@@ -645,6 +646,8 @@ label.upload-dropzone input[type="file"] {
   font-weight: 600;
   margin-bottom: 0.5rem;
   color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .score-breakdown-row {
@@ -677,13 +680,15 @@ label.upload-dropzone input[type="file"] {
   gap: 0.75rem;
   padding: 3rem 2rem;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.02);
+  border-radius: 0;
+  background: var(--panel-soft);
   margin: 1rem 0;
 }
 
 .empty-state strong {
   font-size: 1.1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .empty-state p {
@@ -701,7 +706,7 @@ label.upload-dropzone input[type="file"] {
 .detection-table {
   margin: 1rem 0 0;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 0;
   overflow: hidden;
 }
 
@@ -714,7 +719,7 @@ label.upload-dropzone input[type="file"] {
   align-items: center;
   gap: 0.75rem;
   padding: 0 1rem 0 0;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--panel-strong);
 }
 
 .detection-group-toggle {
@@ -731,12 +736,12 @@ label.upload-dropzone input[type="file"] {
   font-size: 0.85rem;
   cursor: pointer;
   text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .detection-group-toggle:hover {
-  background: rgba(255, 255, 255, 0.04);
-  transform: none;
-  box-shadow: none;
+  background: rgba(234, 234, 234, 0.04);
 }
 
 .detection-group-header svg {
@@ -748,15 +753,17 @@ label.upload-dropzone input[type="file"] {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-size: 0.78rem;
+  font-family: var(--font-mono);
 }
 
 .detection-group-count {
   font-family: var(--font-mono);
   font-size: 0.78rem;
   color: var(--muted);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--panel-soft);
   padding: 0.15rem 0.5rem;
-  border-radius: 999px;
+  border-radius: 0;
+  border: 1px solid var(--line);
 }
 
 .btn-link {
@@ -767,13 +774,13 @@ label.upload-dropzone input[type="file"] {
   font-weight: 500;
   padding: 0.25rem 0.5rem;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .btn-link:hover {
-  background: rgba(216, 154, 91, 0.12);
-  transform: none;
-  box-shadow: none;
+  background: rgba(230, 25, 25, 0.12);
 }
 
 .detection-group-items {
@@ -793,11 +800,11 @@ label.upload-dropzone input[type="file"] {
 }
 
 .detection-row:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(234, 234, 234, 0.04);
 }
 
 .detection-row-alt {
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(234, 234, 234, 0.02);
 }
 
 .detection-row-text {
@@ -817,7 +824,8 @@ label.upload-dropzone input[type="file"] {
 .detection-row-source {
   font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
+  font-family: var(--font-mono);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -828,8 +836,9 @@ label.upload-dropzone input[type="file"] {
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.72rem;
   cursor: help;
@@ -839,24 +848,28 @@ label.upload-dropzone input[type="file"] {
   display: inline-flex;
   align-items: center;
   padding: 0.25rem 0.55rem;
-  border-radius: 999px;
+  border-radius: 0;
   font-size: 0.78rem;
+  font-family: var(--font-mono);
   border: 1px solid var(--line);
 }
 
 .confidence-high {
-  background: rgba(140, 208, 167, 0.14);
+  background: rgba(74, 246, 38, 0.1);
   color: var(--ok);
+  border-color: rgba(74, 246, 38, 0.3);
 }
 
 .confidence-mid {
-  background: rgba(138, 200, 216, 0.12);
+  background: rgba(234, 234, 234, 0.06);
   color: var(--info);
+  border-color: var(--line);
 }
 
 .confidence-low {
-  background: rgba(239, 159, 159, 0.12);
+  background: rgba(230, 25, 25, 0.1);
   color: var(--danger);
+  border-color: rgba(230, 25, 25, 0.3);
 }
 
 .actions {
@@ -887,12 +900,13 @@ label.upload-dropzone input[type="file"] {
 pre {
   white-space: pre-wrap;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 0;
   padding: 1rem;
-  background: rgba(0, 0, 0, 0.24);
-  color: #f8f3ed;
+  background: var(--bg);
+  color: var(--text);
   max-height: 320px;
   overflow: auto;
+  font-family: var(--font-mono);
 }
 
 .unredact-panel {
@@ -909,44 +923,55 @@ pre {
 .file-badge {
   color: var(--accent-strong);
   font-size: 0.85rem;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .success-msg {
   color: var(--ok);
-  background: rgba(140, 208, 167, 0.12);
-  border: 1px solid rgba(140, 208, 167, 0.28);
-  border-radius: 8px;
+  background: rgba(74, 246, 38, 0.06);
+  border: 1px solid rgba(74, 246, 38, 0.2);
+  border-left: 4px solid var(--ok);
+  border-radius: 0;
   padding: 0.75rem;
+  font-family: var(--font-mono);
 }
 
 .info-msg {
   color: var(--info);
-  background: rgba(138, 200, 216, 0.12);
-  border: 1px solid rgba(138, 200, 216, 0.26);
-  border-radius: 8px;
+  background: rgba(234, 234, 234, 0.04);
+  border: 1px solid rgba(234, 234, 234, 0.15);
+  border-left: 4px solid var(--info);
+  border-radius: 0;
   padding: 0.75rem;
+  font-family: var(--font-mono);
 }
 
 .error-msg {
   color: var(--danger);
-  background: rgba(239, 159, 159, 0.12);
-  border: 1px solid rgba(239, 159, 159, 0.28);
-  border-radius: 8px;
+  background: rgba(230, 25, 25, 0.06);
+  border: 1px solid rgba(230, 25, 25, 0.2);
+  border-left: 4px solid var(--danger);
+  border-radius: 0;
   padding: 0.75rem;
+  font-family: var(--font-mono);
 }
 
 details {
   margin-top: 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 0;
   padding: 1rem;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--panel-soft);
 }
 
 details > summary {
   cursor: pointer;
   font-weight: 600;
   color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 input[type="file"],
@@ -954,11 +979,12 @@ input[type="text"],
 input[type="number"],
 select,
 .input-search {
-   border-radius: 8px;
-   border: 1px solid var(--line-strong);
-   background: rgba(16, 14, 13, 0.8);
-   color: var(--text);
-   padding: 0.75rem;
+  border-radius: 0;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.75rem;
+  font-family: var(--font-mono);
 }
 
 input[type="checkbox"] {
@@ -973,13 +999,16 @@ input[type="checkbox"] {
   min-height: 120px;
   padding: 1rem;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.03);
+  border-radius: 0;
+  background: var(--panel-soft);
+  font-family: var(--font-mono);
 }
 
 .processing-state strong {
   display: block;
   margin-bottom: 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .processing-state p {
@@ -990,24 +1019,17 @@ input[type="checkbox"] {
 .pulse-dot {
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
-  box-shadow: 0 0 0 rgba(216, 154, 91, 0.45);
-  animation: pulse 1.6s infinite;
+  animation: pulse-blink 1s infinite;
 }
 
-@keyframes pulse {
-  0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(216, 154, 91, 0.42);
+@keyframes pulse-blink {
+  0%, 49% {
+    opacity: 1;
   }
-  70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 14px rgba(216, 154, 91, 0);
-  }
-  100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(216, 154, 91, 0);
+  50%, 100% {
+    opacity: 0.2;
   }
 }
 
@@ -1028,6 +1050,7 @@ input[type="checkbox"] {
   .brand-bar {
     flex-wrap: wrap;
     gap: 0.75rem;
+    border-radius: 0;
   }
 }
 
@@ -1040,6 +1063,7 @@ input[type="checkbox"] {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.5rem;
+    border-radius: 0;
   }
 
   .text-panels {
@@ -1078,21 +1102,24 @@ input[type="checkbox"] {
 
 @media (max-width: 640px) {
   .workflow-panel {
-    border-radius: 16px;
+    border-radius: 0;
   }
 
   .tab-nav {
     width: 100%;
     display: grid;
     grid-template-columns: 1fr 1fr;
+    border-radius: 0;
   }
 
   .tab-nav button {
     width: 100%;
+    border-radius: 0;
   }
 
   .upload-dropzone {
     min-height: 200px;
+    border-radius: 0;
   }
 
   .stage-list {
@@ -1105,6 +1132,7 @@ input[type="checkbox"] {
     grid-template-columns: 1fr;
     min-width: 120px;
     text-align: center;
+    border-radius: 0;
   }
 
   .stage-item p {
