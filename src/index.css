@@ -67,6 +67,7 @@ a {
   max-width: 1380px;
   margin: 0 auto;
   padding: 1rem 1.25rem 1.5rem;
+  overflow-x: hidden;
 }
 
 .brand-bar {
@@ -391,6 +392,7 @@ a {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 1rem;
+  overflow: hidden;
 }
 
 .workflow-sidebar {
@@ -1230,18 +1232,23 @@ input[type="checkbox"] {
   }
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1100px) {
   .workflow-grid {
     grid-template-columns: 1fr;
   }
 
   .workflow-sidebar {
-    flex-direction: row;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
   }
 
   .workflow-main {
     order: -1;
+  }
+
+  .text-panels {
+    grid-template-columns: 1fr;
   }
 
   .brand-bar {
@@ -1309,6 +1316,10 @@ input[type="checkbox"] {
   }
 
   .type-overrides-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-sidebar {
     grid-template-columns: 1fr;
   }
 
