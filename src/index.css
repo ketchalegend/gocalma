@@ -210,53 +210,43 @@ a {
   margin: 0;
 }
 
-/* Detection preview table */
+/* Detection preview pills */
 .detection-preview {
   border: 1px solid var(--line);
-  padding: 1.25rem;
+  padding: 1rem 1.25rem;
   background: var(--panel);
 }
 
-.detect-table-wrap {
-  overflow-x: auto;
+.detect-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 
-.detect-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
+.detect-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--line);
+  background: var(--panel-soft);
+  font-size: 0.78rem;
 }
 
-.detect-table th {
-  text-align: left;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-size: 0.72rem;
+.pill-type {
+  color: var(--text);
   font-weight: 600;
 }
 
-.detect-table td {
-  padding: 0.4rem 0.75rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--text);
-}
-
-.token-cell {
+.pill-token {
   font-family: var(--font-mono);
-  color: var(--ok) !important;
-  font-size: 0.78rem;
-}
-
-.example-cell {
-  color: var(--muted) !important;
+  color: var(--ok);
+  font-size: 0.72rem;
 }
 
 .detect-note {
-  margin: 0.75rem 0 0;
-  font-size: 0.78rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.72rem;
   color: var(--muted);
 }
 

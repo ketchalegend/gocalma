@@ -36,16 +36,16 @@ const STEPS = [
 ];
 
 const PII_EXAMPLES = [
-  { type: 'Full name', example: 'Dr. Maria Bernasconi', token: '[NAME_01]' },
-  { type: 'AHV / SSN', example: '756.1234.5678.97', token: '[AVS_01]' },
-  { type: 'IBAN', example: 'CH93 0076 2011 ...', token: '[IBAN_01]' },
-  { type: 'Email', example: 'maria@bluewin.ch', token: '[EMAIL_01]' },
-  { type: 'Phone', example: '+41 79 345 67 89', token: '[PHONE_01]' },
-  { type: 'Address', example: 'Bahnhofstrasse 42', token: '[ADDRESS_01]' },
-  { type: 'Date of birth', example: '15.03.1987', token: '[DOB_01]' },
-  { type: 'Credit card', example: '4532 1234 ****', token: '[CARD_01]' },
-  { type: 'Passport / ID', example: 'X12345678', token: '[PASSPORT_01]' },
-  { type: 'Face / Signature', example: '(visual detection)', token: '[FACE_01]' },
+  { type: 'Full name', token: '[NAME_01]', example: 'Dr. Maria Bernasconi' },
+  { type: 'AHV / SSN', token: '[AVS_01]', example: '756.1234.5678.97' },
+  { type: 'IBAN', token: '[IBAN_01]', example: 'CH93 0076 2011 ...' },
+  { type: 'Email', token: '[EMAIL_01]', example: 'maria@bluewin.ch' },
+  { type: 'Phone', token: '[PHONE_01]', example: '+41 79 345 67 89' },
+  { type: 'Address', token: '[ADDRESS_01]', example: 'Bahnhofstrasse 42' },
+  { type: 'DOB', token: '[DOB_01]', example: '15.03.1987' },
+  { type: 'Credit card', token: '[CARD_01]', example: '4532 1234 ****' },
+  { type: 'Passport', token: '[PASSPORT_01]', example: 'X12345678' },
+  { type: 'Face', token: '[FACE_01]', example: '(visual)' },
 ];
 
 const COMPLIANCE = [
@@ -73,27 +73,15 @@ function LandingSection() {
 
       <section className="detection-preview">
         <div className="section-label">What we detect and protect</div>
-        <div className="detect-table-wrap">
-          <table className="detect-table">
-            <thead>
-              <tr>
-                <th>Personal data type</th>
-                <th>Token</th>
-                <th>Example</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PII_EXAMPLES.map(p => (
-                <tr key={p.type}>
-                  <td>{p.type}</td>
-                  <td className="token-cell">{p.token}</td>
-                  <td className="example-cell">{p.example}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="detect-pills">
+          {PII_EXAMPLES.map(p => (
+            <div key={p.type} className="detect-pill">
+              <span className="pill-type">{p.type}</span>
+              <span className="pill-token">{p.token}</span>
+            </div>
+          ))}
         </div>
-        <p className="detect-note">30+ types total including 10 European government IDs with mathematical checksum validation. All detection runs locally.</p>
+        <p className="detect-note">30+ types total including 10 European government IDs with checksum validation. All detection runs locally.</p>
       </section>
 
       <section className="compliance-row">
