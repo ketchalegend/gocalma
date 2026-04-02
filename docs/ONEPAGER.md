@@ -37,7 +37,7 @@ The repository’s current evaluator clears the challenge gate on the core bench
 
 - **Core text-PDF macro recall: 100.00%**
 
-This is above the stated challenge threshold of 90% recall for the core text-PDF path.
+This is above the stated challenge threshold of 90% recall for the core text-PDF path. The codebase includes 299 unit tests and Playwright end-to-end browser tests covering the full upload-detect-review-export flow.
 
 ### 3. Handles more than clean digital PDFs
 
