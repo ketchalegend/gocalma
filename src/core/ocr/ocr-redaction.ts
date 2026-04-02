@@ -125,12 +125,20 @@ async function renderPageToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Cannot create canvas 2d context');
 
+  // Fill white background — canvas starts transparent, and JPEG has no alpha
+  // channel, so transparent pixels would render as black without this.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
   await page.render({ canvas, viewport, canvasContext: ctx }).promise;
 
+  // Check if the render produced a blank page (e.g. image-only scanned PDFs).
+  // Scan the full canvas, sampling every 64th pixel, to avoid false positives
+  // on pages with wide margins or sparse content (like signature pages).
   let isBlank = true;
-  const probe = ctx.getImageData(0, 0, Math.min(canvas.width, 200), Math.min(canvas.height, 200)).data;
-  for (let i = 0; i < probe.length; i += 4) {
-    if (probe[i + 3] > 0 && (probe[i] < 250 || probe[i + 1] < 250 || probe[i + 2] < 250)) {
+  const fullProbe = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 0; i < fullProbe.length; i += 64 * 4) {
+    if (fullProbe[i + 3] > 0 && (fullProbe[i] < 250 || fullProbe[i + 1] < 250 || fullProbe[i + 2] < 250)) {
       isBlank = false;
       break;
     }

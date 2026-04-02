@@ -27,6 +27,12 @@ export async function flattenAllPages(pdfBytes: Uint8Array, dpi = 200): Promise<
     canvas.height = viewport.height;
     const ctx = canvas.getContext('2d')!;
 
+    // Fill white background — canvas starts transparent, and image formats
+    // without alpha (JPEG) or with premultiplied alpha (PNG in some viewers)
+    // would render transparent pixels as black without this.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
     await page.render({ canvas, canvasContext: ctx, viewport } as Parameters<typeof page.render>[0]).promise;
 
     const blob = await new Promise<Blob>((resolve) =>
