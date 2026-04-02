@@ -31,6 +31,10 @@ scripts/html-to-pdf.mjs
 .context/
 .playwright-mcp/
 
+# HTML source files for PDFs (keep only the generated PDFs)
+docs/GoCalma-OnePager.html
+docs/GoCalma-Presentation.html
+
 # Test outputs
 test-results/
 playwright-report/
