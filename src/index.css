@@ -104,7 +104,7 @@ a {
 .brand-tagline {
   flex: 1;
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.95rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -248,7 +248,7 @@ a {
 .detect-note {
   margin: 0.6rem 0 0;
   font-size: 0.72rem;
-  color: var(--muted);
+  color: var(--text);
 }
 
 /* Compliance cards */
@@ -314,7 +314,7 @@ a {
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: var(--muted);
+  color: var(--text);
   margin-top: 0.25rem;
 }
 
@@ -336,7 +336,7 @@ a {
   border-top: 1px solid var(--line);
   text-align: center;
   font-size: 0.82rem;
-  color: var(--muted);
+  color: var(--text);
   line-height: 1.6;
 }
 
@@ -368,11 +368,14 @@ a {
 }
 
 .meta-row span,
-.stage-item p,
-.toggle-card p,
-.file-input-hint,
 .review-header p {
   color: var(--muted);
+}
+
+.stage-item p,
+.toggle-card p,
+.file-input-hint {
+  color: var(--text);
 }
 
 .panel-intro {
@@ -624,7 +627,7 @@ label.upload-dropzone input[type="file"] {
 
 .upload-hint {
   display: block;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.85rem;
 }
 
@@ -636,7 +639,7 @@ label.upload-dropzone input[type="file"] {
   justify-content: center;
   background: transparent;
   border: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--text);
   font-weight: 500;
   font-size: 0.85rem;
   padding: 0.5rem 1rem;
@@ -680,7 +683,7 @@ label.upload-dropzone input[type="file"] {
 
 .field-hint {
   font-size: 0.72rem;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .option-grid {
@@ -771,7 +774,7 @@ label.upload-dropzone input[type="file"] {
 .type-override-label {
   font-size: 0.8rem;
   min-width: 120px;
-  color: var(--muted);
+  color: var(--text);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -846,7 +849,7 @@ label.upload-dropzone input[type="file"] {
 
 .privacy-badge-detail {
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--text);
   font-weight: 400;
 }
 
@@ -872,7 +875,7 @@ label.upload-dropzone input[type="file"] {
   display: flex;
   justify-content: space-between;
   padding: 0.25rem 0;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .score-breakdown-count {
@@ -885,7 +888,7 @@ label.upload-dropzone input[type="file"] {
   margin-top: 0.5rem;
   border-top: 1px solid var(--line);
   padding-top: 0.5rem;
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.78rem;
 }
 
@@ -910,7 +913,7 @@ label.upload-dropzone input[type="file"] {
 }
 
 .empty-state p {
-  color: var(--muted);
+  color: var(--text);
   max-width: 40ch;
   margin: 0;
 }
@@ -977,7 +980,7 @@ label.upload-dropzone input[type="file"] {
 .detection-group-count {
   font-family: var(--font-mono);
   font-size: 0.78rem;
-  color: var(--muted);
+  color: var(--text);
   background: var(--panel-soft);
   padding: 0.15rem 0.5rem;
   border-radius: 0;
@@ -1035,7 +1038,7 @@ label.upload-dropzone input[type="file"] {
 .detection-row-meta {
   font-family: var(--font-mono);
   font-size: 0.78rem;
-  color: var(--muted);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -1044,7 +1047,7 @@ label.upload-dropzone input[type="file"] {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-family: var(--font-mono);
-  color: var(--muted);
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -1057,7 +1060,7 @@ label.upload-dropzone input[type="file"] {
   border-radius: 0;
   background: var(--panel-soft);
   border: 1px solid var(--line);
-  color: var(--muted);
+  color: var(--text);
   font-size: 0.72rem;
   cursor: help;
 }
@@ -1231,7 +1234,7 @@ input[type="checkbox"] {
 
 .processing-state p {
   margin: 0;
-  color: var(--muted);
+  color: var(--text);
 }
 
 .pulse-dot {
