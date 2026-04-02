@@ -37,7 +37,7 @@ The repository’s current evaluator clears the challenge gate on the core bench
 
 - **Core text-PDF macro recall: 100.00%**
 
-This is above the stated challenge threshold of 90% recall for the core text-PDF path. The codebase includes 299 unit tests and Playwright end-to-end browser tests covering the full upload-detect-review-export flow.
+This is above the stated challenge threshold of 90% recall for the core text-PDF path. The codebase includes 301 automated tests (299 unit + 2 Playwright e2e) covering the full upload-detect-review-export flow.
 
 ### 3. Handles more than clean digital PDFs
 
@@ -64,13 +64,24 @@ Alongside the redacted PDF, GoCalma exports an encrypted `.gocalma` key file. Th
 
 GoCalma combines several local detection methods:
 
-- contextual regex and rule-based matching,
-- layout-aware heuristics,
-- local NER enrichment with Transformers.js,
-- local OCR with `tesseract.js`,
+- contextual regex and rule-based matching with checksum validation (IBAN MOD-97, Luhn, 10 European ID checksums),
+- layout-aware heuristics and proximity-based context scoring,
+- local NER enrichment with Transformers.js (WebGPU-accelerated),
+- local OCR with `tesseract.js` and per-page routing,
+- face and signature detection via canvas-based heuristics,
+- user-configurable allow/deny lists for domain-specific tuning,
 - post-processing and deduplication.
 
 This layered approach is why the system performs well across structured forms, letters, notices, invoices, and lower-quality scanned inputs.
+
+## User Controls
+
+- **Allow/deny lists**: Force-detect specific terms (e.g., internal IDs) or always ignore known safe terms (e.g., company names)
+- **Compliance profiles**: Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan
+- **Per-type redaction**: Choose a different mode for each PII type (redact names, mask IBANs, synthesize addresses)
+- **Explain API**: Every detection shows why it was flagged, which strategy found it, and its confidence score
+- **Privacy risk score**: 0-100 score with per-type breakdown shown before export
+- **Multilingual**: Supports EN, DE, FR, IT, ES documents
 
 ## Security
 

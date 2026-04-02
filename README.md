@@ -11,13 +11,18 @@ GoCalma is an open-source browser app for detecting and redacting sensitive info
 - Core text-PDF macro recall: `100.00%` on the current repository evaluator
 - End-to-end workflow: upload -> detect -> review -> export
 - Privacy model: in-browser processing, no plain document upload
-- Reversible redaction: encrypted key export for un-redaction
+- Reversible redaction: encrypted key export for un-redaction with optional password protection
 - Extended input coverage: clean PDFs, scanned PDFs, and phone-captured document images converted into PDF
 - 30+ PII types detected with checksum validation across 10+ European ID formats
-- Five redaction modes: redact, mask, hash, highlight, synthesize
+- Five redaction modes: redact, mask, hash, highlight, synthesize (per-type configurable)
 - Compliance profiles: Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan
+- Allow/deny lists: user-configurable terms to force-detect or always ignore
+- Explain API: every detection shows why it was flagged (strategy, pattern, confidence)
+- Privacy risk score: 0-100 score with severity breakdown before export
 - Face and signature detection via canvas-based heuristics
 - WebGPU-accelerated NER with automatic WASM fallback
+- Multilingual: EN, DE, FR, IT, ES
+- 301 automated tests (299 unit + 2 e2e)
 
 ## Why This Project Matters
 
@@ -28,9 +33,11 @@ People routinely upload sensitive PDFs to cloud tools before realizing those fil
 1. Upload a PDF locally in the browser
 2. Extract text and detect likely PII with local processing
 3. Run OCR locally for image-heavy or scanned inputs
-4. Let the user review every candidate before redaction
-5. Export a redacted PDF plus an encrypted `.gocalma` recovery key
-6. Restore the original document later with the matching key
+4. Configure detection: choose a compliance profile, add terms to the allow/deny list, toggle face/signature detection
+5. Review every candidate before redaction, with explanations for why each was flagged
+6. Choose redaction modes per PII type (redact, mask, hash, highlight, or synthesize)
+7. Export a redacted PDF plus an encrypted `.gocalma` recovery key
+8. Restore the original document later with the matching key
 
 ## Accuracy And Coverage
 
@@ -109,6 +116,7 @@ GoCalma combines several local strategies instead of relying on a single detecto
 - fuzzy matching for OCR error tolerance (Levenshtein distance on deny-list terms)
 - face and signature detection via canvas-based heuristics
 - context rules for keyword-proximity filtering
+- user-configurable allow/deny lists (force-detect or always ignore specific terms)
 - post-processing and deduplication before review
 
 This layered approach is what made the project more accurate across structured forms, letters, notices, invoices, and low-quality scanned inputs.
