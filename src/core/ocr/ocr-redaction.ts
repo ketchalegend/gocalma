@@ -169,7 +169,6 @@ function paintBlackRects(
 ) {
   const xScale = canvasWidth / pageWidth;
   const yScale = canvasHeight / pageHeight;
-  const debug = typeof window !== 'undefined';
 
   const defaultColor = getModeCanvasColor(mode);
   ctx.fillStyle = defaultColor;
@@ -192,22 +191,6 @@ function paintBlackRects(
         h: r.height * yScale + BBOX_PADDING * 2,
       };
     });
-    if (debug) {
-      console.log('[OCR][paint]', {
-        pageWidth,
-        pageHeight,
-        canvasWidth,
-        canvasHeight,
-        coordsFromBottom,
-        detection: {
-          type: d.type,
-          text: d.text,
-          bbox: d.bbox,
-          segments: d.segments,
-        },
-        rects,
-      });
-    }
     const effectiveMode = perTypeMode?.[d.type] ?? mode;
     ctx.fillStyle = getModeCanvasColor(effectiveMode);
     for (const { x, y, w, h } of rects) {

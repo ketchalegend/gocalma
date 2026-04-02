@@ -1745,7 +1745,7 @@ export class PIIDetector {
         if (typeof env.backends?.onnx !== 'undefined') {
           env.backends.onnx.executionProviders = providers;
         }
-        console.log(`[NER] Execution providers: ${providers.join(', ')}`);
+        debugDetectorLog(`[NER] Execution providers: ${providers.join(', ')}`);
     const errors: string[] = [];
     const candidates = this.getNerCandidates(preferred);
 

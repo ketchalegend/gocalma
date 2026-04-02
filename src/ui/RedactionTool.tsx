@@ -340,7 +340,6 @@ export function RedactionTool() {
        if (!OCR_FORCE_DISABLED) {
          try {
            ocrFound = await withTimeout(detectOcrDetections(extracted), 120000, 'OCR detection timed out (Tesseract may still be downloading language data — try again).');
-           console.log(`[OCR] Detected ${ocrFound.length} OCR-based PII items`);
          } catch (ocrErr) {
            const msg = ocrErr instanceof Error ? ocrErr.message : String(ocrErr);
            console.error('[OCR] Detection failed:', msg);
@@ -394,7 +393,6 @@ export function RedactionTool() {
                }
              }
            }
-           console.log(`[OCR+NER] Detected ${ocrMapped.length} PII items from OCR text (bbox-mapped)`);
            ocrFound = [...ocrFound, ...ocrMapped];
          } catch (err) {
            console.warn('[OCR+NER] Detection on OCR text failed:', err);
@@ -953,8 +951,9 @@ export function RedactionTool() {
                                  <span className="detection-group-type">{type.replace(/_/g, ' ')}</span>
                                  <span className="detection-group-count">{items.length}</span>
                                </button>
-                               <button
-                                 type="button"
+                               <span
+                                 role="button"
+                                 tabIndex={0}
                                  className={`btn-link${allSelected ? ' active' : ''}`}
                                  onClick={() => {
                                    setSelected(prev => {
@@ -964,9 +963,20 @@ export function RedactionTool() {
                                      return next;
                                    });
                                  }}
+                                 onKeyDown={(e) => {
+                                   if (e.key === 'Enter' || e.key === ' ') {
+                                     e.preventDefault();
+                                     setSelected(prev => {
+                                       const next = new Set(prev);
+                                       if (allSelected) groupIds.forEach(id => next.delete(id));
+                                       else groupIds.forEach(id => next.add(id));
+                                       return next;
+                                     });
+                                   }
+                                 }}
                                >
                                  {allSelected ? 'Deselect all' : 'Select all'}
-                               </button>
+                               </span>
                              </div>
                              {!isCollapsed && (
                                <div className="detection-group-items">

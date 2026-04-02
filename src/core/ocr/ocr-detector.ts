@@ -57,6 +57,10 @@ const OCR_LANG_PATH = new URL(
   window.location.origin,
 ).toString();
 
+const OCR_DEBUG = typeof import.meta !== 'undefined' && !!import.meta.env?.DEV;
+function ocrLog(...args: unknown[]) { if (OCR_DEBUG) console.log(...args); }
+function ocrWarn(...args: unknown[]) { if (OCR_DEBUG) console.warn(...args); }
+
 function nextId() {
   detectionId += 1;
   return `ocr-${detectionId.toString().padStart(4, '0')}`;
@@ -351,7 +355,7 @@ function lineCenterY(line: OcrLine): number {
 
 function debugOcrLog(enabled: boolean | undefined, ...args: unknown[]) {
   if (!enabled) return;
-  console.log('[OCR][debug]', ...args);
+  ocrLog('[OCR][debug]', ...args);
 }
 
 function getAdjacentValueLineScore(labelLine: OcrLine, candidate: OcrLine): number | null {
@@ -696,7 +700,7 @@ async function pageNeedsOcr(
   const words = extractedPage.text.split(/\s+/).filter(Boolean);
   const realWords = words.filter(w => w.length >= 3);
   if (words.length > 5 && realWords.length / words.length < 0.4) {
-    console.log(`[OCR] Page has garbled text (${realWords.length}/${words.length} real words) — routing to OCR`);
+    ocrLog(`[OCR] Page has garbled text (${realWords.length}/${words.length} real words) — routing to OCR`);
     return true;
   }
 
@@ -718,11 +722,11 @@ export async function detectOcrDetections(
   options: OcrOptions = {},
 ): Promise<Detection[]> {
   if (typeof document === 'undefined') {
-    console.warn('[OCR] Skipping: no DOM (Node.js environment)');
+    ocrWarn('[OCR] Skipping: no DOM (Node.js environment)');
     return [];
   }
 
-  console.log('[OCR] Starting OCR detection pipeline...');
+  ocrLog('[OCR] Starting OCR detection pipeline...');
   const language = options.language ?? 'eng+deu+fra+ita+spa';
   const minWordConfidence = options.minWordConfidence ?? 70;
   const minLineConfidence = options.minLineConfidence ?? 55;
@@ -732,7 +736,7 @@ export async function detectOcrDetections(
      data: Uint8Array.from(pdf.bytes),
    }).promise;
 
-  console.log(`[OCR] PDF loaded: ${doc.numPages} page(s)`);
+  ocrLog(`[OCR] PDF loaded: ${doc.numPages} page(s)`);
 
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
     const existing = pdf.pages[pageNumber - 1];
@@ -741,7 +745,7 @@ export async function detectOcrDetections(
     try {
       const page = await doc.getPage(pageNumber);
       const needsOcr = await pageNeedsOcr(page, existing);
-      console.log(`[OCR] Page ${pageNumber}: needsOcr=${needsOcr}, textLen=${existing.text.trim().length}, items=${existing.items.length}`);
+      ocrLog(`[OCR] Page ${pageNumber}: needsOcr=${needsOcr}, textLen=${existing.text.trim().length}, items=${existing.items.length}`);
       if (!needsOcr) continue;
 
       // Scale 3 (≈216dpi) for better OCR accuracy on designed documents
@@ -753,22 +757,22 @@ export async function detectOcrDetections(
 
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        console.warn(`[OCR] Page ${pageNumber}: could not get 2D context`);
+        ocrWarn(`[OCR] Page ${pageNumber}: could not get 2D context`);
         continue;
       }
 
       await page.render({ canvas, viewport, canvasContext: ctx }).promise;
 
-      console.log(`[OCR] Page ${pageNumber}: rendered to canvas ${canvas.width}x${canvas.height}`);
+      ocrLog(`[OCR] Page ${pageNumber}: rendered to canvas ${canvas.width}x${canvas.height}`);
 
-      console.log(`[OCR] Page ${pageNumber}: running Tesseract (${language})...`);
+      ocrLog(`[OCR] Page ${pageNumber}: running Tesseract (${language})...`);
 
       if (!ocrWorker) {
         ocrWorker = await createWorker(language, 1, {
           langPath: OCR_LANG_PATH,
           gzip: false,
           logger: (m: { status: string; progress: number }) => {
-            console.log(`[OCR] Tesseract: ${m.status} ${Math.round((m.progress ?? 0) * 100)}%`);
+            ocrLog(`[OCR] Tesseract: ${m.status} ${Math.round((m.progress ?? 0) * 100)}%`);
           },
         });
       }
@@ -813,9 +817,9 @@ export async function detectOcrDetections(
         }
       }
 
-      console.log(`[OCR] Page ${pageNumber}: Tesseract found ${words.length} words, ${lines.length} lines`);
+      ocrLog(`[OCR] Page ${pageNumber}: Tesseract found ${words.length} words, ${lines.length} lines`);
       if (lines.length > 0) {
-        console.log(`[OCR] First 3 lines:`, lines.slice(0, 3).map((l: OcrLine) => l.text));
+        ocrLog(`[OCR] First 3 lines:`, lines.slice(0, 3).map((l: OcrLine) => l.text));
       }
       existing.ocrText = lines
         .map((line) => line.text?.trim() ?? '')
@@ -877,7 +881,7 @@ export async function detectOcrDetections(
         ),
       );
     } catch (pageErr) {
-      console.error(`[OCR] Page ${pageNumber} failed:`, pageErr);
+      ocrWarn(`[OCR] Page ${pageNumber} failed:`, pageErr);
     }
   }
 
@@ -887,6 +891,6 @@ export async function detectOcrDetections(
   }
 
   const filtered = filterOcrDetections(detections);
-  console.log(`[OCR] Pipeline complete: ${detections.length} raw detections, ${filtered.length} after OCR filters`);
+  ocrLog(`[OCR] Pipeline complete: ${detections.length} raw detections, ${filtered.length} after OCR filters`);
   return dedupeOcrDetections(filtered);
 }
