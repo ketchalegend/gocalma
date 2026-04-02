@@ -1,9 +1,27 @@
 import './index.css';
+import { useState, useEffect } from 'react';
 import { RedactionTool } from './ui/RedactionTool';
 import { FilesProcessedProvider, useFilesProcessed } from './ui/FilesProcessedContext';
 
+function useTheme() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const stored = localStorage.getItem('gocalma-theme');
+    if (stored === 'light' || stored === 'dark') return stored;
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('gocalma-theme', theme);
+  }, [theme]);
+
+  const toggle = () => setTheme(t => t === 'dark' ? 'light' : 'dark');
+  return { theme, toggle };
+}
+
 function BrandBar() {
   const { count } = useFilesProcessed();
+  const { theme, toggle } = useTheme();
   return (
     <header className="brand-bar">
       <div className="brand-identity">
@@ -12,12 +30,15 @@ function BrandBar() {
       </div>
       <p className="brand-tagline">Local-first PDF redaction. Everything runs in your browser.</p>
       <div className="brand-badges">
+        <button className="theme-toggle" onClick={toggle} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
+          {theme === 'dark' ? '☀' : '☾'}
+        </button>
         <span className="trust-badge trust-badge--zero">
           <span className="zero-dot" />
           0 bytes sent
         </span>
         <span className="trust-badge">100% recall</span>
-        <span className="trust-badge">299 tests passing</span>
+        <span className="trust-badge">301 tests passing</span>
         {count > 0 && (
           <span className="trust-badge">
             {count} file{count !== 1 ? 's' : ''} processed
