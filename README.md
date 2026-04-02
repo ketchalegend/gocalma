@@ -40,13 +40,15 @@ The current repository evaluator clears the challenge gate for the core benchmar
 
 The detection logic was substantially improved across five development phases, adding checksum-validated European ID detection, proximity-based context scoring, multi-pass detection with range locking, per-page OCR routing, fuzzy matching for OCR errors, and face/signature detection. The system was also hardened using a broader set of realistic samples including scanned documents and phone-captured PDF inputs.
 
-## Linked Submission Assets
+## Documentation
 
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md) — module dependency graph, design decisions, pipeline diagrams
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) — dev setup, project structure, workflow, testing conventions
+- Changelog (all phases): [CHANGELOG.md](CHANGELOG.md) — detailed record of every improvement across 5 phases
 - One-pager markdown: [docs/ONEPAGER.md](docs/ONEPAGER.md)
 - One-pager PDF: [docs/GoCalma-OnePager.pdf](docs/GoCalma-OnePager.pdf)
 - Challenge spec: [docs/CHALLENGE_SPEC.md](docs/CHALLENGE_SPEC.md)
 - Exercise brief: [docs/EXERCISE_BRIEF.md](docs/EXERCISE_BRIEF.md)
-- Changelog (all phases): [CHANGELOG.md](CHANGELOG.md)
 - Competitive research: [docs/competitive-research.md](docs/competitive-research.md)
 
 ## Included Sample PDFs
