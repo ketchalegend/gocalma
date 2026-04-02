@@ -8,11 +8,16 @@ GoCalma is an open-source browser app for detecting and redacting sensitive info
 
 ## Submission Snapshot
 
-- Core text-PDF macro recall: `97.50%` on the current repository evaluator
+- Core text-PDF macro recall: `100.00%` on the current repository evaluator
 - End-to-end workflow: upload -> detect -> review -> export
 - Privacy model: in-browser processing, no plain document upload
 - Reversible redaction: encrypted key export for un-redaction
 - Extended input coverage: clean PDFs, scanned PDFs, and phone-captured document images converted into PDF
+- 30+ PII types detected with checksum validation across 10+ European ID formats
+- Five redaction modes: redact, mask, hash, highlight, synthesize
+- Compliance profiles: Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan
+- Face and signature detection via canvas-based heuristics
+- WebGPU-accelerated NER with automatic WASM fallback
 
 ## Why This Project Matters
 
@@ -31,9 +36,9 @@ People routinely upload sensitive PDFs to cloud tools before realizing those fil
 
 The current repository evaluator clears the challenge gate for the core benchmark:
 
-- Core text-PDF macro recall: `97.50%`
+- Core text-PDF macro recall: `100.00%`
 
-The detection logic was also improved using a broader set of realistic samples beyond the canonical benchmark, including scanned documents and phone-captured PDF inputs. Those additional examples helped harden the system against noisier real-world files, not just ideal text-layer PDFs.
+The detection logic was substantially improved across five development phases, adding checksum-validated European ID detection, proximity-based context scoring, multi-pass detection with range locking, per-page OCR routing, fuzzy matching for OCR errors, and face/signature detection. The system was also hardened using a broader set of realistic samples including scanned documents and phone-captured PDF inputs.
 
 ## Linked Submission Assets
 
@@ -41,6 +46,8 @@ The detection logic was also improved using a broader set of realistic samples b
 - One-pager PDF: [docs/GoCalma-OnePager.pdf](docs/GoCalma-OnePager.pdf)
 - Challenge spec: [docs/CHALLENGE_SPEC.md](docs/CHALLENGE_SPEC.md)
 - Exercise brief: [docs/EXERCISE_BRIEF.md](docs/EXERCISE_BRIEF.md)
+- Changelog (all phases): [CHANGELOG.md](CHANGELOG.md)
+- Competitive research: [docs/competitive-research.md](docs/competitive-research.md)
 
 ## Included Sample PDFs
 
@@ -81,10 +88,14 @@ Included redacted outputs:
 
 GoCalma combines several local strategies instead of relying on a single detector:
 
-- contextual regex and rule-based matching
-- layout-aware heuristics
-- local NER enrichment with Transformers.js
-- local OCR for scanned and image-heavy documents
+- contextual regex and rule-based matching with checksum validation (IBAN MOD-97, Luhn, European ID checksums)
+- proximity-based context scoring for confidence adjustment
+- multi-pass detection with priority-based range locking
+- local NER enrichment with Transformers.js (WebGPU-accelerated with WASM fallback)
+- local OCR with per-page routing (auto-classifies pages as text vs image)
+- fuzzy matching for OCR error tolerance (Levenshtein distance on deny-list terms)
+- face and signature detection via canvas-based heuristics
+- context rules for keyword-proximity filtering
 - post-processing and deduplication before review
 
 This layered approach is what made the project more accurate across structured forms, letters, notices, invoices, and low-quality scanned inputs.
@@ -137,9 +148,9 @@ npm run build
 
 ## Test Coverage Snapshot
 
-- Unit tests: `15` test files, `75` tests (`npm run test`)
+- Unit tests: `38` test files, `299` tests (`npm run test`)
 - End-to-end tests: `2` Playwright tests (`npm run test:e2e`)
-- Total automated tests currently passing: `77`
+- Total automated tests currently passing: `301`
 - Single command for both suites: `npm run test:all`
 
 Current e2e coverage validates full-app integration flows in a real browser:
@@ -153,7 +164,7 @@ It additionally validates artifact integrity by asserting non-trivial output siz
 
 ## Notes On Verification
 
-- `npm run evaluate` currently reports `97.50%` core text-PDF macro recall
+- `npm run evaluate` currently reports `100.00%` core text-PDF macro recall
 - the repository also contains additional scanned and phone-captured style samples plus redacted outputs for inspection
 - `npm run build` produces a production-ready static bundle that can be hosted on any static host (for example Vercel) while preserving the local-first privacy model
 

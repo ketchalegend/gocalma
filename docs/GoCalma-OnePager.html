@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoCalma — Local-First PDF PII Redaction</title>
+<style>
+  :root {
+    --cream: #f5f0e8;
+    --tan: #e8dfd3;
+    --dark: #1a1a1a;
+    --mid: #4a4a4a;
+    --accent: #8b7355;
+    --accent-dark: #6b5740;
+    --white: #ffffff;
+    --green: #2d6a4f;
+    --green-light: #e9f5ef;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html, body {
+    font-family: "Helvetica Neue", Helvetica, Arial, system-ui, -apple-system, sans-serif;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--dark);
+    background: var(--white);
+  }
+
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    max-height: 297mm;
+    margin: 0 auto;
+    padding: 28px 32px 24px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-bottom: 14px;
+    border-bottom: 2px solid var(--dark);
+    margin-bottom: 14px;
+  }
+
+  .logo-block h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1;
+    color: var(--dark);
+  }
+
+  .logo-block .tagline {
+    font-size: 11.5px;
+    color: var(--mid);
+    margin-top: 3px;
+    font-weight: 400;
+    letter-spacing: 0.3px;
+  }
+
+  .snapshot-badge {
+    background: var(--cream);
+    border: 1px solid var(--tan);
+    border-radius: 6px;
+    padding: 8px 14px;
+    text-align: right;
+    font-size: 10px;
+    line-height: 1.55;
+    color: var(--mid);
+  }
+
+  .snapshot-badge strong {
+    color: var(--dark);
+    font-weight: 600;
+  }
+
+  .recall-figure {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: -0.3px;
+  }
+
+  /* Content grid */
+  .content {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto 1fr auto;
+    gap: 12px 20px;
+  }
+
+  /* Section styling */
+  section h2 {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--accent-dark);
+    margin-bottom: 6px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--tan);
+  }
+
+  section p {
+    color: var(--mid);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+
+  section ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  section li {
+    font-size: 10.5px;
+    color: var(--mid);
+    padding: 1.5px 0;
+    padding-left: 12px;
+    position: relative;
+    line-height: 1.45;
+  }
+
+  section li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 4px;
+    height: 4px;
+    background: var(--accent);
+    border-radius: 50%;
+  }
+
+  section li strong {
+    color: var(--dark);
+    font-weight: 600;
+  }
+
+  /* Problem — full width */
+  .problem {
+    grid-column: 1 / -1;
+  }
+
+  .problem-inner {
+    background: var(--cream);
+    border-radius: 6px;
+    padding: 10px 14px;
+  }
+
+  .problem-inner p {
+    font-size: 11px;
+    color: var(--dark);
+    line-height: 1.55;
+  }
+
+  /* Solution left, Why it works right */
+  .solution { grid-column: 1; }
+  .why-works { grid-column: 2; }
+
+  /* Capabilities — full width stat bar */
+  .capabilities {
+    grid-column: 1 / -1;
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+
+  .stat-card {
+    background: var(--cream);
+    border-radius: 5px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+
+  .stat-card .number {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--dark);
+    line-height: 1.1;
+    letter-spacing: -0.5px;
+  }
+
+  .stat-card .label {
+    font-size: 8.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--accent-dark);
+    margin-top: 2px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  /* Robustness and Challenge Fit */
+  .robustness { grid-column: 1; }
+  .challenge-fit { grid-column: 2; }
+
+  /* Phases — full width */
+  .phases {
+    grid-column: 1 / -1;
+  }
+
+  .phase-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+
+  .phase-item {
+    border: 1px solid var(--tan);
+    border-radius: 5px;
+    padding: 6px 8px;
+    position: relative;
+  }
+
+  .phase-item .phase-num {
+    font-size: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--accent);
+    margin-bottom: 2px;
+  }
+
+  .phase-item .phase-title {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--dark);
+    line-height: 1.25;
+    margin-bottom: 2px;
+  }
+
+  .phase-item .phase-detail {
+    font-size: 8.5px;
+    color: var(--mid);
+    line-height: 1.35;
+  }
+
+  .phase-item .check {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    font-size: 9px;
+    color: var(--green);
+    font-weight: 700;
+  }
+
+  /* Footer */
+  footer {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--tan);
+    padding-top: 8px;
+    margin-top: 2px;
+  }
+
+  footer span {
+    font-size: 9px;
+    color: var(--accent);
+    letter-spacing: 0.3px;
+  }
+
+  footer .repo {
+    font-weight: 600;
+    color: var(--dark);
+  }
+
+  /* Print */
+  @media print {
+    html, body {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      page-break-after: avoid;
+      page-break-inside: avoid;
+      padding: 24px 28px 20px;
+    }
+  }
+
+  @media screen and (max-width: 800px) {
+    .page { width: 100%; padding: 20px; min-height: auto; max-height: none; }
+    .content { grid-template-columns: 1fr; }
+    .problem, .capabilities, .phases { grid-column: 1; }
+    .solution, .why-works, .robustness, .challenge-fit { grid-column: 1; }
+    .stat-grid { grid-template-columns: repeat(3, 1fr); }
+    .phase-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="logo-block">
+      <h1>GoCalma</h1>
+      <div class="tagline">Local-First PDF PII Redaction for Real Documents</div>
+    </div>
+    <div class="snapshot-badge">
+      <div class="recall-figure">100.00% recall</div>
+      <div>Core text-PDF macro recall</div>
+      <div><strong>38 test files</strong> &middot; <strong>299 tests</strong> &middot; <strong>5/5 phases</strong></div>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <section class="problem">
+      <h2>The Problem</h2>
+      <div class="problem-inner">
+        <p>Sensitive PDFs containing names, addresses, government IDs, account numbers, and medical references are routinely uploaded to cloud tools. Existing redaction workflows are either too risky (server-side processing), too fragmented (manual), or too unreliable (poor recall on real documents). Users need a tool they can trust with their most sensitive files&mdash;one that never lets the data leave their machine.</p>
+      </div>
+    </section>
+
+    <section class="solution">
+      <h2>The Solution</h2>
+      <p>GoCalma runs entirely in the browser. No server, no cloud, no data transmission. Upload a PDF, review detected PII, export a redacted copy with an encrypted key file for reversible restoration.</p>
+      <ul>
+        <li>PDF parsing, text extraction, and NER run locally via Transformers.js</li>
+        <li>OCR for scanned documents via tesseract.js&mdash;also local</li>
+        <li>Pixel-level redaction removes the text layer entirely</li>
+        <li>Encrypted <strong>.gocalma</strong> key files enable un-redaction</li>
+        <li>Human review before every redaction&mdash;no silent processing</li>
+      </ul>
+    </section>
+
+    <section class="why-works">
+      <h2>Why It Works</h2>
+      <p>Five layered detection strategies working together to achieve 100% recall on the core benchmark:</p>
+      <ul>
+        <li><strong>Contextual regex</strong> with per-type confidence and checksum validators</li>
+        <li><strong>Layout-aware heuristics</strong> for structured forms and labels</li>
+        <li><strong>Local NER</strong> via Transformers.js with WebGPU acceleration</li>
+        <li><strong>OCR pipeline</strong> with per-page routing and NER enrichment</li>
+        <li><strong>Post-processing</strong> with deduplication and coordinate matching</li>
+        <li><strong>Context-gating</strong> to prevent false positives on broad patterns</li>
+      </ul>
+    </section>
+
+    <section class="capabilities">
+      <h2>Capabilities at a Glance</h2>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="number">30+</div>
+          <div class="label">PII Types<br>Detected</div>
+        </div>
+        <div class="stat-card">
+          <div class="number">10</div>
+          <div class="label">European ID<br>Validators</div>
+        </div>
+        <div class="stat-card">
+          <div class="number">5</div>
+          <div class="label">Redaction<br>Modes</div>
+        </div>
+        <div class="stat-card">
+          <div class="number">5</div>
+          <div class="label">Compliance<br>Profiles</div>
+        </div>
+        <div class="stat-card">
+          <div class="number">100%</div>
+          <div class="label">Browser-Based<br>Processing</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="robustness">
+      <h2>Real-World Robustness</h2>
+      <ul>
+        <li>Clean digital PDFs, scanned documents, and phone-captured images</li>
+        <li>Per-page OCR routing eliminates overhead on text-heavy pages</li>
+        <li>Four-tier coordinate matching handles OCR misalignment</li>
+        <li>Fuzzy matching catches OCR character substitution errors</li>
+        <li>Face and signature detection via canvas-based heuristics</li>
+        <li>Consistent anonymization prevents correlation attacks</li>
+      </ul>
+    </section>
+
+    <section class="challenge-fit">
+      <h2>Challenge Fit</h2>
+      <ul>
+        <li><strong>Open source</strong> &mdash; full prototype repository</li>
+        <li><strong>Working redaction flow</strong> &mdash; upload, detect, review, export</li>
+        <li><strong>Local-first guarantee</strong> &mdash; zero data transmission</li>
+        <li><strong>User review</strong> &mdash; every detection confirmed before export</li>
+        <li><strong>Reversible</strong> &mdash; encrypted key files for un-redaction</li>
+        <li><strong>Beyond the brief</strong> &mdash; OCR, face detection, WebGPU NER, compliance profiles, explain API</li>
+      </ul>
+    </section>
+
+    <section class="phases">
+      <h2>Roadmap &mdash; All 5 Phases Complete</h2>
+      <div class="phase-row">
+        <div class="phase-item">
+          <span class="check">&#10003;</span>
+          <div class="phase-num">Phase 1</div>
+          <div class="phase-title">Foundation</div>
+          <div class="phase-detail">Safe regex, IBAN checksums, allow/deny lists</div>
+        </div>
+        <div class="phase-item">
+          <span class="check">&#10003;</span>
+          <div class="phase-num">Phase 2</div>
+          <div class="phase-title">Detection Engine</div>
+          <div class="phase-detail">10 EU ID validators, tech secrets, 7 phone formats</div>
+        </div>
+        <div class="phase-item">
+          <span class="check">&#10003;</span>
+          <div class="phase-num">Phase 3</div>
+          <div class="phase-title">Pipeline Intelligence</div>
+          <div class="phase-detail">Per-page OCR routing, coordinate fallbacks, fuzzy matching</div>
+        </div>
+        <div class="phase-item">
+          <span class="check">&#10003;</span>
+          <div class="phase-num">Phase 4</div>
+          <div class="phase-title">User Features</div>
+          <div class="phase-detail">Compliance profiles, per-type strategies, explain API</div>
+        </div>
+        <div class="phase-item">
+          <span class="check">&#10003;</span>
+          <div class="phase-num">Phase 5</div>
+          <div class="phase-title">Next-Gen</div>
+          <div class="phase-detail">WebGPU NER, face &amp; signature detection, UI redesign</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>GoCalma &middot; Privacy &amp; Open Source AI Tools Challenge &middot; 2026</span>
+      <span class="repo">github.com/gocalma &middot; Open Source &middot; MIT License</span>
+    </footer>
+
+  </div>
+</div>
+</body>
+</html>

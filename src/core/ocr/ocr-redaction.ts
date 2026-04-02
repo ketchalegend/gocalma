@@ -1,6 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import type { Detection, ExtractedPdf } from '../../types/domain';
+import type { Detection, ExtractedPdf, PiiType, RedactionMode } from '../../types/domain';
 import { assertPdfHeader } from '../pdf/guards';
 
 const RENDER_SCALE = 2;
@@ -144,7 +144,17 @@ async function renderPageToCanvas(
   return { canvas, ctx, pageWidth: unscaledViewport.width, pageHeight: unscaledViewport.height };
 }
 
-/** Canvas coords: y=0 at top. OCR bbox uses this. */
+function getModeCanvasColor(mode: RedactionMode): string {
+  switch (mode) {
+    case 'redact': return '#000000';
+    case 'mask': return '#4d4d4d';
+    case 'hash': return '#1a1a66';
+    case 'highlight': return 'rgba(255, 255, 0, 0.3)';
+    case 'synthesize': return '#008080';
+  }
+}
+
+/** Canvas coords: y=0 at top. Detection bbox coords are normalized to PDF bottom-left origin. */
 function paintBlackRects(
   ctx: CanvasRenderingContext2D,
   detections: Detection[],
@@ -153,12 +163,18 @@ function paintBlackRects(
   canvasWidth: number,
   canvasHeight: number,
   coordsFromBottom = false,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ) {
   const xScale = canvasWidth / pageWidth;
   const yScale = canvasHeight / pageHeight;
 
-  ctx.fillStyle = '#000000';
+  const defaultColor = getModeCanvasColor(mode);
+  ctx.fillStyle = defaultColor;
   for (const d of detections) {
+    // Skip detections with no valid coordinates (bbox at origin with zero size)
+    if (d.bbox.x === 0 && d.bbox.y === 0 && d.bbox.width === 0 && d.bbox.height === 0) continue;
     const rects = (d.segments && d.segments.length > 0 ? d.segments : [d.bbox]).map((r) => {
       if (coordsFromBottom) {
         return {
@@ -175,8 +191,30 @@ function paintBlackRects(
         h: r.height * yScale + BBOX_PADDING * 2,
       };
     });
+    const effectiveMode = perTypeMode?.[d.type] ?? mode;
+    ctx.fillStyle = getModeCanvasColor(effectiveMode);
     for (const { x, y, w, h } of rects) {
       ctx.fillRect(Math.max(0, x), Math.max(0, y), w, h);
+    }
+
+    // For non-redact modes, draw the replacement text over the rectangle
+    if (effectiveMode !== 'redact' && effectiveMode !== 'highlight' && replacementMap) {
+      const replacement = replacementMap.get(d.text);
+      if (replacement && rects.length > 0) {
+        const r = rects[0];
+        const fontSize = Math.max(Math.min(r.h * 0.7, 14), 8);
+        ctx.font = `${fontSize}px monospace`;
+        ctx.fillStyle = effectiveMode === 'hash' ? '#aaaaff' : '#ffffff';
+        ctx.textBaseline = 'middle';
+        const textX = Math.max(0, r.x) + 3;
+        const textY = Math.max(0, r.y) + r.h / 2;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.max(0, r.x), Math.max(0, r.y), r.w, r.h);
+        ctx.clip();
+        ctx.fillText(replacement, textX, textY);
+        ctx.restore();
+      }
     }
   }
 }
@@ -208,8 +246,12 @@ async function replacePageWithImage(
   const pageWidth = page.getWidth();
   const pageHeight = page.getHeight();
 
+  // Remove the old page (including its text layer) and insert a fresh one
+  pdfDoc.removePage(pageIndex);
+  const newPage = pdfDoc.insertPage(pageIndex, [pageWidth, pageHeight]);
+
   const jpg = await pdfDoc.embedJpg(imageBytes);
-  page.drawImage(jpg, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+  newPage.drawImage(jpg, { x: 0, y: 0, width: pageWidth, height: pageHeight });
 }
 
 /**
@@ -226,6 +268,9 @@ export async function applyOcrOverlayRedactions(
   redactedPdfBytes: Uint8Array,
   ocrDetections: Detection[],
   pdf?: ExtractedPdf,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ): Promise<Uint8Array> {
   if (ocrDetections.length === 0) return redactedPdfBytes;
 
@@ -248,19 +293,26 @@ export async function applyOcrOverlayRedactions(
         group.pageNumber,
       );
 
-      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height);
+      paintBlackRects(ctx, group.detections, pageWidth, pageHeight, canvas.width, canvas.height, true, mode, perTypeMode, replacementMap);
 
       const jpgBytes = await canvasToJpegBytes(canvas);
       await replacePageWithImage(pdfDoc, group.pageNumber - 1, jpgBytes);
     } else {
       const pageHeight = page.getHeight();
       for (const detection of group.detections) {
+        const effectiveMode = perTypeMode?.[detection.type] ?? mode;
+        const color = effectiveMode === 'redact' ? rgb(0, 0, 0)
+          : effectiveMode === 'mask' ? rgb(0.3, 0.3, 0.3)
+          : effectiveMode === 'hash' ? rgb(0.1, 0.1, 0.4)
+          : effectiveMode === 'highlight' ? rgb(1, 1, 0)
+          : rgb(0, 0.5, 0.5);
         page.drawRectangle({
           x: detection.bbox.x,
           y: pageHeight - detection.bbox.y - detection.bbox.height,
           width: detection.bbox.width,
           height: detection.bbox.height,
-          color: rgb(0, 0, 0),
+          color,
+          opacity: effectiveMode === 'highlight' ? 0.3 : 1.0,
         });
       }
     }
@@ -284,6 +336,9 @@ export async function applyPixelLevelRedactionsForText(
   pdfBytes: Uint8Array,
   textDetections: Detection[],
   pdf: ExtractedPdf,
+  mode: RedactionMode = 'redact',
+  perTypeMode?: Partial<Record<PiiType, RedactionMode>>,
+  replacementMap?: Map<string, string>,
 ): Promise<Uint8Array> {
   if (textDetections.length === 0) return pdfBytes;
   if (typeof document === 'undefined') return pdfBytes;
@@ -314,6 +369,9 @@ export async function applyPixelLevelRedactionsForText(
       canvas.width,
       canvas.height,
       true, // PDF coords: y from bottom
+      mode,
+      perTypeMode,
+      replacementMap,
     );
 
     const jpgBytes = await canvasToJpegBytes(canvas);

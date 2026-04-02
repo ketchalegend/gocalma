@@ -1,6 +1,12 @@
 import { env, pipeline } from '@xenova/transformers';
-import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType } from '../../types/domain';
+import type { Detection, DetectionSource, ExtractedPdf, ExtractedPage, PiiType, DenyListEntry } from '../../types/domain';
 import { REGEX_PATTERNS } from './patterns';
+import type { RegexPattern } from './patterns';
+import { safeExec } from './safe-regex';
+import { adjustConfidence, computeDomainBoosts } from './context-rules';
+import { applyContextScoring } from './context-scoring';
+import { fuzzyMatch } from './fuzzy-match';
+import { getPreferredExecutionProviders } from '../detection/webgpu';
 
 interface NERToken {
   entity: string;
@@ -102,8 +108,25 @@ const BUSINESS_CONTEXT_HINTS = [
 const NON_PII_PERSON_TOKENS = new Set([
   'absicherungen',
   'abgelehnte',
+  'rechnungsnummer',
+  'kundennummer',
+  'kontonummer',
+  'bestellnummer',
+  'auftragsnummer',
+  'mandatsreferenz',
+  'vertragsnummer',
   'anhang',
   'anspruch',
+  'charges',
+  'claim',
+  'clinical',
+  'consultation',
+  'coverage',
+  'department',
+  'details',
+  'diagnosis',
+  'due',
+  'emergency',
   'ergaenzungen',
   'ergänzungen',
   'erwartete',
@@ -117,6 +140,8 @@ const NON_PII_PERSON_TOKENS = new Set([
   'gewuenschte',
   'gewünschte',
   'hilfe',
+  'insurance',
+  'itemized',
   'kennzeichen',
   'km',
   'kosten',
@@ -127,8 +152,11 @@ const NON_PII_PERSON_TOKENS = new Set([
   'mietkosten',
   'moegliche',
   'mögliche',
+  'notes',
   'ohne',
   'optionale',
+  'outpatient',
+  'payment',
   'pannenhilfe',
   'personal',
   'rechnungsstellung',
@@ -138,7 +166,14 @@ const NON_PII_PERSON_TOKENS = new Set([
   'section',
   'service',
   'shop',
+  'statement',
+  'subtotal',
+  'summary',
+  'synthetic',
+  'total',
   'und',
+  'versicherung',
+  'visit',
   'voraussichtliche',
   'zeit',
   'zusatzkosten',
@@ -219,9 +254,43 @@ export interface DetectionOptions {
   aggressiveLineMode?: boolean;
   nerModel?: 'multilingual-hrl';
   useLocalNerService?: boolean;
+  allowList?: string[];
+  denyList?: DenyListEntry[];
 }
 
 let detectorId = 0;
+
+function shouldDebugDetector(): boolean {
+  return typeof window !== 'undefined' && !!import.meta.env.DEV;
+}
+
+function debugDetectorLog(message: string, payload?: unknown): void {
+  if (!shouldDebugDetector()) return;
+  if (payload === undefined) {
+    console.log(`[PII] ${message}`);
+    return;
+  }
+  console.log(`[PII] ${message}`, payload);
+}
+
+/** Common words the NER model tags as ORG but aren't PII */
+const NON_PII_NER_ORG_WORDS = new Set([
+  'university', 'college', 'school', 'institute', 'academy', 'faculty',
+  'department', 'applied', 'sciences', 'engineering', 'technology', 'medicine',
+  'management', 'business', 'commerce', 'education', 'research', 'studies',
+  'bachelor', 'master', 'diploma', 'certificate', 'degree',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'january', 'february', 'march', 'april', 'may', 'june', 'july',
+  'august', 'september', 'october', 'november', 'december',
+  'english', 'french', 'german', 'spanish', 'italian', 'portuguese',
+  'european', 'international', 'national', 'regional', 'local',
+  'customer', 'service', 'representative', 'manager', 'director', 'assistant',
+  'professional', 'experience', 'skills', 'summary', 'objective', 'references',
+  'microsoft', 'office', 'google', 'apple', 'amazon', 'facebook', 'meta',
+  'insurance', 'head', 'retail', 'marketing', 'sales', 'finance', 'operations',
+  'lan', 'wifi', 'software', 'hardware', 'database', 'network',
+  'lighthouse', 'pukeko', 'affiliate', 'program', 'strategies',
+]);
 
 function nextDetectionId() {
   detectorId += 1;
@@ -304,13 +373,13 @@ const CONTEXT_RULES: ContextRule[] = [
   {
     type: 'PERSON',
     pattern:
-      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}(?:\s+[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}){1,2})/giu,
+      /\b(name|patient|recipient|insured person|mieter|tenant|nombre(?: completo)?|nom(?: complet)?|nome(?: completo)?)\b\s*[:-]?\s*((?!(?:name|address|adresse|date|datum|phone|telefon|email|e-mail|iban|ahv|avs|no|nr|insurance|provider|coverage|claim)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:[ \t]+(?!(?:name|address|adresse|date|datum|phone|telefon|email|e-mail|iban|ahv|avs|no|nr|insurance|provider|coverage|claim)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,2})/giu,
     valueGroup: 2,
   },
   {
     type: 'PERSON',
     pattern:
-      /\b(empf[aä]nger|recipient|kontoinhaber|account holder|titulaire du compte|intestatario)\b\s*[:-]?\s*((?:(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+)?[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}(?:\s*,?\s*[A-ZÀ-ÖØ-Ý][\p{L}'’-]{1,30}){1,4})/giu,
+      /\b(empf[aä]nger|recipient|kontoinhaber|account holder|titulaire du compte|intestatario)\b\s*[:-]?\s*((?:(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+)?(?!(?:name|address|adresse|date|datum|phone|telefon|tel|email|e-mail|iban|ahv|avs|no|nr|numéro|numero)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}(?:\s*,?\s*(?!(?:name|address|adresse|date|datum|phone|telefon|tel|email|e-mail|iban|ahv|avs|no|nr|numéro|numero)\b)[A-ZÀ-ÖØ-Ý][\p{L}’’-]{1,30}){1,4})/giu,
     valueGroup: 2,
   },
   {
@@ -334,7 +403,7 @@ const CONTEXT_RULES: ContextRule[] = [
   {
     type: 'ADDRESS',
     pattern:
-      /\b(address|adresse|direcci[oó]n|indirizzo)\b\s*[:-]?\s*([^\n]{6,120})/giu,
+      /\b(address|adresse|direcci[oó]n|indirizzo)\b\s*[:-]?\s*((?:(?!\b(?:claim|policy|insurance|phone|tel|fax|email|patient|national|coverage|insured)\b)[^\n]){6,120})/giu,
     valueGroup: 2,
   },
   {
@@ -353,6 +422,12 @@ const CONTEXT_RULES: ContextRule[] = [
     type: 'ID_NUMBER',
     pattern:
       /\b(?:unique national identifier|national identifier|anpr id|national id|id card no\.?|identity card no\.?|identity card number|identity no\.?)(?:\s*\([^)]*\))?\s*[:#-]?\s*([A-Z0-9]{6,20})/giu,
+    valueGroup: 1,
+  },
+  {
+    type: 'ID_NUMBER',
+    pattern:
+      /\b(?:document id|doc(?:ument)?\s*id)\b\s*[:#-]?\s*([A-Z]{2,10}-\d{4}-\d{2}-\d{4,})/giu,
     valueGroup: 1,
   },
   {
@@ -389,6 +464,42 @@ const CONTEXT_RULES: ContextRule[] = [
       /\b(versicherung(?:snummer)?|insurance number|policy no\.?|n[uú]mero de seguro|num[eé]ro d[' ]assurance|numero di assicurazione)\b\s*[:-]?\s*([A-Z]{1,4}-[A-Z]{2}-\d{3}-\d{3}-\d{3}|[A-Z]{1,4}-?\d{6,})/giu,
     valueGroup: 2,
   },
+  // German SV-Nummer (Sozialversicherungsnummer): 12 chars, e.g. "11281194K094"
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(sv-?nummer|sozialversicherungsnummer|social security number)\b\s*[:-]?\s*(\d{2}\s?\d{6}\s?[A-Z]\s?\d{3})/giu,
+    valueGroup: 2,
+  },
+  // German Steuer-ID (11-digit tax identification number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(steuer-?id|steueridentifikationsnummer|steuerliche identifikationsnummer|tax id|tin)\b\s*[:-]?\s*(\d{10,11})/giu,
+    valueGroup: 2,
+  },
+  // German Personal-Nr. / Personalnummer (employee number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(personal-?nr\.?|personalnummer|employee id|mitarbeiternummer)\b\s*[:-]?\s*(\d{3,10})/giu,
+    valueGroup: 2,
+  },
+  // German Kundennummer (customer number)
+  {
+    type: 'ID_NUMBER',
+    pattern: /\b(kundennummer|kunden-?nr\.?|customer(?:\s*-?\s*(?:no|nr|number)))\b\s*[:-]?\s*(\d{4,15})/giu,
+    valueGroup: 2,
+  },
+  // Bank/Konto + IBAN pattern (German payslips: "Bank Deutsche Bank ... Konto DE56 2007...")
+  {
+    type: 'IBAN',
+    pattern: /\b(konto|bank\s*konto|kontoverbindung|bankverbindung)\b\s*[:-]?\s*([A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30})/giu,
+    valueGroup: 2,
+  },
+  // Krankenkasse (health insurance provider name)
+  {
+    type: 'INSURANCE_NUMBER',
+    pattern: /\b(krankenkasse|krankenversicherung|health insurance)\b\s*[:-]?\s*([A-ZÀ-ÖØ-Ý][\p{L}\s/.&-]{4,60}?)(?=\s+(?:die|kk|beitrag|\d)|\s*$)/giu,
+    valueGroup: 2,
+  },
 ];
 
 const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
@@ -399,34 +510,73 @@ const LAYOUT_LABEL_RULES: LayoutLabelRule[] = [
   { type: 'ADDRESS', labels: ['geburtsort', 'placeofbirth', 'lugardenacimiento', 'lieudenaissance', 'luogodinascita', 'address', 'adresse', 'billingaddress', 'shippingaddress', 'deliveryaddress', 'rechnungsadresse', 'lieferadresse'] },
   { type: 'PHONE', labels: ['telefon', 'phone', 'tel', 'telefono', 'telephone', 'hotline', 'fax'] },
   { type: 'EMAIL', labels: ['email', 'correo', 'correoelectronico', 'courriel', 'postaelettronica'] },
-  { type: 'IBAN', labels: ['iban'] },
+  { type: 'IBAN', labels: ['iban', 'konto', 'kontoverbindung', 'bankverbindung'] },
   { type: 'PATIENT_ID', labels: ['patientid', 'patientenid', 'idpaciente'] },
   { type: 'AVS_NUMBER', labels: ['ahv', 'avs', 'ahvno', 'avsno', 'ahvnummer', 'avsnummer'] },
-  { type: 'INSURANCE_NUMBER', labels: ['insurance', 'insurancenumber', 'policyno', 'versicherung', 'versicherungsnummer', 'numerodeseguro', 'numerodassurance'] },
+  { type: 'INSURANCE_NUMBER', labels: ['insurancenumber', 'policyno', 'versicherungsnummer', 'policennummer', 'numerodeseguro', 'numerodassurance', 'numerodassicurazione'] },
+  // German payroll-specific labels
+  { type: 'ID_NUMBER', labels: ['svnummer', 'sozialversicherungsnummer', 'socialsecuritynumber', 'rentenversicherungsnummer'] },
+  { type: 'ID_NUMBER', labels: ['steuerid', 'steueridentifikationsnummer', 'taxid', 'tin'] },
+  { type: 'ID_NUMBER', labels: ['personalnr', 'personalnummer', 'employeeid', 'mitarbeiternummer', 'persnr'] },
+  { type: 'ID_NUMBER', labels: ['kundennummer', 'kundennr', 'customernumber', 'customerid'] },
+  { type: 'ID_NUMBER', labels: ['rechnungsnummer', 'rechnungsnr', 'invoicenumber', 'invoiceno'] },
+  { type: 'ID_NUMBER', labels: ['documentid', 'docid'] },
 ];
 
-function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number): Detection {
+function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: string, start: number, end: number, source: DetectionSource, confidence: number, explain?: string): Detection {
   const overlapping = page.spans.filter((span) => span.start < end && span.end > start);
   const normalizedMatch = matchText.toLowerCase().replace(/\s+/g, ' ').trim();
   const fallbackItems =
     overlapping.length > 0
       ? overlapping.map((entry) => entry.item)
-      : page.items.filter((item) => {
-          const itemText = item.text.toLowerCase().replace(/\s+/g, ' ').trim();
-          if (!itemText) return false;
-          if (itemText.includes(normalizedMatch) || normalizedMatch.includes(itemText)) return true;
-
-          const matchTokens = normalizedMatch.split(' ').filter((token) => token.length > 2);
-          return matchTokens.some((token) => itemText.includes(token));
-        });
+      : (() => {
+          // Fallback: search items by text content. Only take the FIRST matching item
+          // to avoid merging bboxes from multiple unrelated positions on the page
+          // (e.g., "Lara Meier" appearing in both "Name:" and "Insured person:" fields).
+          const matched = page.items.filter((item) => {
+            const itemText = item.text.toLowerCase().replace(/\s+/g, ' ').trim();
+            if (!itemText) return false;
+            if (itemText.includes(normalizedMatch) || normalizedMatch.includes(itemText)) return true;
+            const matchTokens = normalizedMatch.split(' ').filter((token) => token.length > 2);
+            return matchTokens.some((token) => itemText.includes(token));
+          });
+          // If multiple items match, take only the first one to avoid bbox spanning
+          return matched.length > 0 ? [matched[0]] : [];
+        })();
 
   const segments = fallbackItems.map((item) => {
     // pdf.js text `y` is close to baseline; translate to a glyph-covering box.
     const effectiveHeight = Math.max(item.height, 8);
+
+    // Sub-item coordinate estimation: when detection text is a substring of the item text,
+    // estimate x-offset and width proportionally based on character position.
+    let itemX = item.x;
+    let itemWidth = Math.max(item.width, 8);
+    const itemTextLower = item.text.toLowerCase().replace(/\s+/g, ' ');
+    const matchLower = normalizedMatch;
+    const subIdx = itemTextLower.indexOf(matchLower);
+    if (subIdx > 0 && item.text.length > matchText.length && item.width > 0) {
+      const charWidth = item.width / item.text.length;
+      itemX = item.x + subIdx * charWidth;
+      itemWidth = Math.max(matchText.length * charWidth, 8);
+    } else if (subIdx === -1 && item.text.length > 0 && item.width > 0) {
+      // Token-level matching: find matching tokens and estimate position
+      const tokens = matchText.split(/\s+/);
+      for (const token of tokens) {
+        const tokenIdx = itemTextLower.indexOf(token.toLowerCase());
+        if (tokenIdx >= 0) {
+          const charWidth = item.width / item.text.length;
+          itemX = item.x + tokenIdx * charWidth;
+          itemWidth = Math.max(token.length * charWidth, 8);
+          break;
+        }
+      }
+    }
+
     return {
-      x: item.x,
+      x: itemX,
       y: item.y - effectiveHeight * 0.22,
-      width: Math.max(item.width, 8),
+      width: itemWidth,
       height: Math.max(effectiveHeight * 1.08, 10),
     };
   });
@@ -455,6 +605,7 @@ function mapMatchToDetection(page: ExtractedPage, type: PiiType, matchText: stri
     end,
     confidence,
     source,
+    ...(explain ? { explain } : {}),
   };
 }
 
@@ -493,7 +644,7 @@ function overlapsOrSameEntity(a: Detection, b: Detection): boolean {
   return true;
 }
 
-function deduplicateDetections(detections: Detection[]): Detection[] {
+function deduplicateDetections(detections: Detection[], skipContainment = false): Detection[] {
   const byKey = new Map<string, Detection>();
 
   detections.forEach((detection) => {
@@ -523,7 +674,46 @@ function deduplicateDetections(detections: Detection[]): Detection[] {
     if (!isDuplicate) kept.push(d);
   }
 
-  return kept.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
+  if (skipContainment) {
+    return kept.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
+  }
+
+  const shouldApplyContainment = (candidate: Detection, other: Detection): boolean => {
+    if (candidate.page !== other.page || candidate.type !== other.type) return false;
+    const candidateNorm = normalizeDetectionTextForType(candidate.type, candidate.text);
+    const otherNorm = normalizeDetectionTextForType(other.type, other.text);
+    if (candidateNorm.length <= otherNorm.length || !candidateNorm.includes(otherNorm)) return false;
+
+    // Never let tiny or fragmentary NER tokens remove a fuller context/regex match.
+    if (other.source === 'ner' && candidate.source !== 'ner') return false;
+
+    if (candidate.type === 'PERSON') {
+      const otherWordCount = other.text.trim().split(/\s+/).length;
+      const candidateWordCount = candidate.text.trim().split(/\s+/).length;
+      if (otherWordCount < 2 && candidateWordCount >= 2) return false;
+      if (other.text.trim().length < 5 && candidate.text.trim().length >= 5) return false;
+    }
+
+    if (candidate.type === 'ADDRESS') {
+      if (other.text.trim().length < 6 && candidate.text.trim().length >= 6) return false;
+      if (candidate.text.trim().length - other.text.trim().length >= 3) return false;
+      if (/[,:]/.test(candidate.text) && !/[,:]/.test(other.text)) return false;
+    }
+
+    return true;
+  };
+
+  // Containment dedup: if a shorter detection's text is fully contained in a longer one
+  // on the same page+type, remove the longer (noisier) one.
+  const afterContainment: Detection[] = [];
+  for (const d of kept) {
+    const subsumedByOther = kept.some(
+      (k) => k !== d && shouldApplyContainment(d, k),
+    );
+    if (!subsumedByOther) afterContainment.push(d);
+  }
+
+  return afterContainment.sort((a, b) => a.page - b.page || (a.start ?? 0) - (b.start ?? 0));
 }
 
 export function deduplicateMergedDetections(detections: Detection[]): Detection[] {
@@ -551,7 +741,9 @@ function detectWithContext(page: ExtractedPage): Detection[] {
         if (offsetInMatch >= 0) {
           const start = match.index + offsetInMatch;
           const end = start + value.length;
-          detections.push(mapMatchToDetection(page, rule.type, value, start, end, 'context', 0.98));
+          const labelMatch = rule.pattern.source.match(/\b\(([^)]+)\)/);
+          const contextExplain = `Found near "${labelMatch?.[1] ?? 'label'}" label. Confidence: 0.98`;
+          detections.push(mapMatchToDetection(page, rule.type, value, start, end, 'context', 0.98, contextExplain));
         }
       }
       match = regex.exec(page.text);
@@ -589,7 +781,14 @@ function hasPersonFieldContext(pageText: string, start: number, end: number): bo
   const left = Math.max(0, start - 48);
   const right = Math.min(pageText.length, end + 24);
   const window = pageText.slice(left, right).toLowerCase();
-  return /\b(vorname|familienname|nachname|name|patient|empf[aä]nger|recipient|kontoinhaber|account holder|mieter|tenant|nombre|apellido|prenom|nom de famille|cognome|rechnungsadresse|lieferadresse|billing address|shipping address)\b/.test(window);
+  return /\b(vorname|familienname|nachname|name|patient(?: name)?|insured person|insured|empf[aä]nger|recipient|kontoinhaber|account holder|mieter|tenant|nombre|apellido|prenom|pr[eé]nom|nom(?: complet)?|nom de famille|cognome|rechnungsadresse|lieferadresse|billing address|shipping address)\b/.test(window);
+}
+
+function hasPhoneFieldContext(pageText: string, start: number, end: number): boolean {
+  const left = Math.max(0, start - 48);
+  const right = Math.min(pageText.length, end + 24);
+  const window = pageText.slice(left, right).toLowerCase();
+  return /\b(phone|tel(?:efon|éphone|efono|éfono)?|fax|handy|mobile|natel|portable|cellulare|móvil|movil|kontakt|contact)\b/.test(window);
 }
 
 function hasAddressFieldContext(pageText: string, start: number, end: number): boolean {
@@ -673,6 +872,44 @@ function isPlausibleContextValue(type: PiiType, text: string): boolean {
   if (type === 'IBAN') return isLikelyIban(text);
   if (type === 'ADDRESS') return isLikelyAddressContextValue(text);
   if (type === 'PERSON') return isLikelyPersonContextValue(text);
+  if (type === 'INSURANCE_NUMBER') {
+    const t = text.trim();
+    if (t.length < 6 || !/\d/.test(t)) return false;
+    if (/\b(?:document id|via|address|adresse|claim|national)\b/i.test(t)) return false;
+    // Reject monetary amounts (e.g., "4.897,30" or "1,234.56" or "€1234")
+    if (/^[€$£CHF\s]*[\d.,\s]+$/.test(t) && /[.,]\d{2}$/.test(t)) return false;
+    return true;
+  }
+  if (type === 'AVS_NUMBER') {
+    const t = text.replace(/\s+/g, '').replace(/[.:\-]/g, '');
+    return /^756\d{10}$/.test(t);
+  }
+  if (type === 'DATE_OF_BIRTH') {
+    const t = text.trim();
+    // Must look like a date: DD.MM.YYYY, DD/MM/YYYY, YYYY-MM-DD, or written month
+    if (!/\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/.test(t) && !/\d{4}-\d{2}-\d{2}/.test(t) &&
+        !/\d{1,2}\.\s?(?:januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december)/i.test(t)) {
+      return false;
+    }
+    return true;
+  }
+  if (type === 'ID_NUMBER') {
+    const t = text.trim();
+    // Must contain at least one digit and be at least 4 chars
+    if (t.length < 4 || !/\d/.test(t)) return false;
+    if (/^page\s+\d+\s*\/\s*\d+$/iu.test(t)) return false;
+    // Reject pure words (no digits = not an ID)
+    if (/^[A-Za-zÀ-ÿ\s]+$/.test(t)) return false;
+    // Reject monetary amounts
+    if (/^[€$£CHF\s]*[\d.,\s]+$/.test(t) && /[.,]\d{2}$/.test(t)) return false;
+    return true;
+  }
+  if (type === 'PATIENT_ID') {
+    const t = text.trim();
+    if (t.length < 4 || !/\d/.test(t)) return false;
+    if (/\b(?:national|ahv|avs)\b/i.test(t)) return false;
+    return true;
+  }
   return text.trim().length > 1;
 }
 
@@ -731,12 +968,18 @@ function detectWithLayoutContext(page: ExtractedPage): Detection[] {
         const end = start + inlineValue.length;
         if (start >= 0) {
           detections.push(mapMatchToDetection(page, rule.type, inlineValue, start, end, 'context', 0.99));
+          if (rule.type === 'ADDRESS') {
+            pushAddressContinuationDetection(page, labelItem, undefined, detections);
+          }
           continue;
         }
 
         const range = findTextRange(page.text, inlineValue);
         if (range) {
           detections.push(mapMatchToDetection(page, rule.type, inlineValue, range.start, range.end, 'context', 0.99));
+          if (rule.type === 'ADDRESS') {
+            pushAddressContinuationDetection(page, labelItem, undefined, detections);
+          }
           continue;
         }
       }
@@ -784,9 +1027,52 @@ function detectWithLayoutContext(page: ExtractedPage): Detection[] {
         0.99,
       ),
     );
+
+    if (rule.type === 'ADDRESS') {
+      pushAddressContinuationDetection(page, labelItem, valueItem, detections);
+    }
   }
 
   return detections;
+}
+
+function pushAddressContinuationDetection(
+  page: ExtractedPage,
+  labelItem: ExtractedPage['items'][number],
+  valueItem: ExtractedPage['items'][number] | undefined,
+  detections: Detection[],
+) {
+  const continuationItem = page.items
+    .filter((item) => item !== labelItem && item !== valueItem)
+    .filter((item) => item.y < labelItem.y)
+    .filter((item) => labelItem.y - item.y <= Math.max(42, labelItem.height * 3.2))
+    .filter((item) => {
+      const centerX = item.x + item.width / 2;
+      return centerX >= labelItem.x - 4 && centerX <= labelItem.x + Math.max(labelItem.width * 2.4, 80);
+    })
+    .sort((a, b) => b.y - a.y)
+    .find((item) => isLikelyPostalCityLine(item.text.trim()));
+
+  if (!continuationItem) return;
+
+  const continuationText = continuationItem.text.trim();
+  const continuationSpan = page.spans.find((span) => span.item === continuationItem);
+  const continuationRange = continuationSpan
+    ? { start: continuationSpan.start, end: continuationSpan.end }
+    : findTextRange(page.text, continuationText);
+  if (!continuationRange) return;
+
+  detections.push(
+    mapMatchToDetection(
+      page,
+      'ADDRESS',
+      continuationText,
+      continuationRange.start,
+      continuationRange.end,
+      'context',
+      0.99,
+    ),
+  );
 }
 
 function detectLabeledAddressSections(page: ExtractedPage): Detection[] {
@@ -896,6 +1182,8 @@ function isLikelyStandaloneNameLine(text: string): boolean {
   const cleaned = text.trim().replace(/\s+/g, ' ');
   const normalized = cleaned
     .replace(/\b(?:dr|mr|mrs|ms|prof|frau|herr|monsieur|madame|señor(?:a)?|signor(?:a)?)\.?\s+/gi, '')
+    // Strip common field labels before name evaluation
+    .replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '')
     .replace(/[,:;]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -948,8 +1236,13 @@ function detectStandaloneBlocks(page: ExtractedPage): Detection[] {
     const hasAddressBelow = nextLine && (isLikelyStreetLine(nextLine) || isLikelyPostalCityLine(nextLine));
     if (!hasAddressBelow) continue;
 
+    // Strip label prefix for cleaner detection text
+    const strippedName = line.text.replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '').trim();
+    const nameOffset = line.text.indexOf(strippedName);
+    const nameStart = nameOffset >= 0 ? line.start + nameOffset : line.start;
+    const nameEnd = nameStart + strippedName.length;
     detections.push(
-      mapMatchToDetection(page, 'PERSON', line.text, line.start, line.end, 'context', 0.94),
+      mapMatchToDetection(page, 'PERSON', strippedName, nameStart, nameEnd, 'context', 0.94),
     );
 
     const line2 = lines[index + 1];
@@ -987,8 +1280,12 @@ function detectStandaloneBlocks(page: ExtractedPage): Detection[] {
       : findTextRange(page.text, nameText);
     if (!nameRange) continue;
 
+    const strippedGeoName = nameText.replace(/\b(?:name|patient|vorname|nachname|familienname|recipient|empf[aä]nger)\s*[:]\s*/gi, '').trim();
+    const geoNameOffset = nameText.indexOf(strippedGeoName);
+    const geoNameStart = geoNameOffset >= 0 ? nameRange.start + geoNameOffset : nameRange.start;
+    const geoNameEnd = geoNameStart + strippedGeoName.length;
     detections.push(
-      mapMatchToDetection(page, 'PERSON', nameText, nameRange.start, nameRange.end, 'context', 0.94),
+      mapMatchToDetection(page, 'PERSON', strippedGeoName, geoNameStart, geoNameEnd, 'context', 0.94),
     );
 
     const streetItem = belowAligned.find((item) => isLikelyStreetLine(item.text));
@@ -1144,6 +1441,9 @@ function isLikelyPhone(text: string): boolean {
   const normalized = compact.replace(/[()-]/g, '');
   if (!(normalized.startsWith('+') || normalized.startsWith('0'))) return false;
 
+  // Reject strings containing decimal amounts (e.g. "180.00", "48.50").
+  if (/\d+\.\d{2}\b/.test(text.trim())) return false;
+
   // Reject common date-like values that were split oddly by PDF extraction.
   if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(text.trim())) return false;
   if (/^\d{1,2}[./-]\d{4}(?:[./-]\d{1,2}[./-]\d{4})+$/.test(text.trim())) return false;
@@ -1220,7 +1520,7 @@ function isLikelyPersonContextValue(text: string): boolean {
 
   // Require at least one reasonably long word to avoid matching short non-person tokens.
   if (parts.filter((part) => part.length >= 4).length < 1) return false;
-  if (normalized.length < 6) return false;
+  if (normalized.length < 4) return false;
 
   return parts.every((part) => /^[A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÖØ-öø-ÿ.'’-]{1,30}$/u.test(part));
 }
@@ -1253,7 +1553,7 @@ function hasDobContext(pageText: string, start: number, end: number): boolean {
   const left = Math.max(0, start - 48);
   const right = Math.min(pageText.length, end + 48);
   const window = pageText.slice(left, right).toLowerCase();
-  return /(geburtsdatum|date of birth|dob|fecha de nacimiento|date de naissance|data di nascita)/.test(window);
+  return /(geburtsdatum|date of birth|dob|born\b|fecha de nacimiento|date de naissance|data di nascita|nato|nata|né(?:e)?\s)/.test(window);
 }
 
 function isLikelyIdNumber(text: string): boolean {
@@ -1263,14 +1563,148 @@ function isLikelyIdNumber(text: string): boolean {
   return /[A-Za-z]/.test(cleaned) || /\d{6,}/.test(cleaned);
 }
 
-function isLikelyIban(text: string): boolean {
+const IBAN_LENGTHS: Record<string, number> = {
+  AD: 24, AE: 23, AL: 28, AT: 20, AZ: 28, BA: 20, BE: 16, BG: 22, BH: 22, BI: 27,
+  BR: 29, BY: 28, CH: 21, CR: 22, CY: 28, CZ: 24, DE: 22, DK: 18, DO: 28, EE: 20,
+  EG: 29, ES: 24, FI: 18, FO: 18, FR: 27, GB: 22, GE: 22, GI: 23, GL: 18, GR: 27,
+  GT: 28, HR: 21, HU: 28, IE: 22, IL: 23, IQ: 23, IS: 26, IT: 27, JO: 30, KW: 30,
+  KZ: 20, LB: 28, LC: 32, LI: 21, LT: 20, LU: 20, LV: 21, MC: 27, MD: 24, ME: 22,
+  MK: 19, MR: 27, MT: 31, MU: 30, NL: 18, NO: 15, PK: 24, PL: 28, PS: 29, PT: 25,
+  QA: 29, RO: 24, RS: 22, SA: 24, SC: 31, SE: 24, SI: 19, SK: 24, SM: 27, ST: 25,
+  SV: 28, TL: 23, TN: 24, TR: 26, UA: 29, VA: 22, VG: 24, XK: 20,
+};
+
+/**
+ * MOD-97 checksum validation for IBAN (ISO 13616).
+ * Returns true if the checksum is valid.
+ */
+export function validateIbanMod97(compact: string): boolean {
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let digits = '';
+  for (const ch of rearranged) {
+    const code = ch.charCodeAt(0);
+    if (code >= 65 && code <= 90) {
+      digits += (code - 55).toString();
+    } else {
+      digits += ch;
+    }
+  }
+  let remainder = 0;
+  for (let i = 0; i < digits.length; i += 7) {
+    const chunk = remainder.toString() + digits.slice(i, i + 7);
+    remainder = parseInt(chunk, 10) % 97;
+  }
+  return remainder === 1;
+}
+
+export function isLikelyIban(text: string): boolean {
   const compact = text.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(compact)) return false;
   if (compact.length < 15 || compact.length > 34) return false;
-  if (!/^(AD|AE|AL|AT|AZ|BA|BE|BG|BH|BI|BR|BY|CH|CR|CY|CZ|DE|DK|DO|EE|EG|ES|FI|FO|FR|GB|GE|GI|GL|GR|GT|HR|HU|IE|IL|IQ|IS|IT|JO|KW|KZ|LB|LC|LI|LT|LU|LV|MC|MD|ME|MK|MR|MT|MU|NL|NO|PK|PL|PS|PT|QA|RO|RS|SA|SC|SE|SI|SK|SM|ST|SV|TL|TN|TR|UA|VA|VG|XK)/.test(compact)) {
-    return false;
-  }
+  const country = compact.slice(0, 2);
+  if (!(country in IBAN_LENGTHS)) return false;
+  if (compact.length !== IBAN_LENGTHS[country]) return false;
+  // Format and length are valid — accept it.
+  // MOD-97 checksum is checked separately for confidence scoring.
   return true;
+}
+
+/**
+ * Remove detections whose text matches any allow-list term.
+ * Case-insensitive. Also compares with spaces stripped so OCR output
+ * like "BEPABEPA" matches allow-list "Bepa Bepa".
+ */
+export function filterByAllowList(
+  detections: Detection[],
+  allowList: string[] | undefined,
+): Detection[] {
+  if (!allowList || allowList.length === 0) return detections;
+  const normalized = allowList.map(term => term.toLowerCase().trim());
+  const noSpaces = normalized.map(term => term.replace(/\s+/g, ''));
+  return detections.filter(d => {
+    const detText = d.text.toLowerCase().trim();
+    const detNoSpaces = detText.replace(/\s+/g, '');
+    return !normalized.some((term, i) =>
+      detText === term || term.includes(detText) || detText.includes(term) ||
+      detNoSpaces === noSpaces[i] || noSpaces[i].includes(detNoSpaces) || detNoSpaces.includes(noSpaces[i]),
+    );
+  });
+}
+
+/**
+ * Create detections for every occurrence of deny-list terms in a page's text.
+ * Case-insensitive matching. Each match becomes a high-confidence detection.
+ */
+export interface DenyListOptions {
+  fuzzy?: boolean;
+}
+
+export function detectDenyListTerms(
+  page: ExtractedPage,
+  denyList: DenyListEntry[] | undefined,
+  options?: DenyListOptions,
+): Detection[] {
+  if (!denyList || denyList.length === 0) return [];
+
+  const detections: Detection[] = [];
+  const useFuzzy = options?.fuzzy ?? false;
+
+  for (const entry of denyList) {
+    const termLower = entry.term.toLowerCase();
+    const textLower = page.text.toLowerCase();
+    let searchFrom = 0;
+    let foundExact = false;
+
+    // Exact matching (always runs)
+    while (true) {
+      const idx = textLower.indexOf(termLower, searchFrom);
+      if (idx < 0) break;
+      foundExact = true;
+      const matchedText = page.text.slice(idx, idx + entry.term.length);
+      detections.push(
+        mapMatchToDetection(
+          page,
+          entry.type ?? 'ID_NUMBER',
+          matchedText,
+          idx,
+          idx + entry.term.length,
+          'context',
+          0.95,
+          `Matched deny list term. Confidence: 0.95`,
+        ),
+      );
+      searchFrom = idx + entry.term.length;
+    }
+
+    // Fuzzy matching (only if enabled and no exact match was found for this term)
+    if (useFuzzy && !foundExact) {
+      const termLen = entry.term.length;
+      for (let i = 0; i <= page.text.length - termLen; i++) {
+        // Only start at word boundaries
+        if (i > 0 && page.text[i - 1] !== ' ' && page.text[i - 1] !== '\n') continue;
+        const window = page.text.slice(i, i + termLen);
+        const result = fuzzyMatch(window, entry.term);
+        if (result.matched && result.distance > 0) {
+          const confidence = Math.max(0.95 - result.distance * 0.1, 0.75);
+          detections.push(
+            mapMatchToDetection(
+              page,
+              entry.type ?? 'ID_NUMBER',
+              window,
+              i,
+              i + termLen,
+              'context',
+              confidence,
+              `fuzzy matched deny list term (edit distance: ${result.distance}). Confidence: ${confidence.toFixed(2)}`,
+            ),
+          );
+          i += termLen - 1;
+        }
+      }
+    }
+  }
+
+  return detections;
 }
 
 export class PIIDetector {
@@ -1307,6 +1741,12 @@ export class PIIDetector {
     env.allowLocalModels = true;
     env.allowRemoteModels = false;
     env.useBrowserCache = false;
+        // Prefer WebGPU if available, fall back to WASM
+        const providers = getPreferredExecutionProviders();
+        if (typeof env.backends?.onnx !== 'undefined') {
+          env.backends.onnx.executionProviders = providers;
+        }
+        debugDetectorLog(`[NER] Execution providers: ${providers.join(', ')}`);
     const errors: string[] = [];
     const candidates = this.getNerCandidates(preferred);
 
@@ -1397,9 +1837,25 @@ export class PIIDetector {
   this.lastNerError = null;
 
     const allDetections: Detection[] = [];
+    debugDetectorLog(`Starting detection for ${pdf.fileName}`, {
+      pages: pdf.pages.length,
+      options: {
+        minConfidence,
+        useRegex,
+        useNER,
+        requireNER,
+        aggressiveLineMode,
+        nerModel,
+        useLocalNerService,
+      },
+    });
 
     for (const page of pdf.pages) {
       const pageDetections: Detection[] = [];
+      // Deny list terms — always detected regardless of other settings
+      if (options.denyList && options.denyList.length > 0) {
+        pageDetections.push(...detectDenyListTerms(page, options.denyList));
+      }
       if (useRegex) {
         pageDetections.push(...detectWithContext(page));
         pageDetections.push(...detectWithLayoutContext(page));
@@ -1409,15 +1865,87 @@ export class PIIDetector {
         const declarationTable = detectDeclarationTableRows(page);
         pageDetections.push(...declarationTable.detections);
 
-        for (const regexRule of REGEX_PATTERNS) {
-          const regex = new RegExp(regexRule.pattern.source, regexRule.pattern.flags);
-          let match: RegExpExecArray | null = regex.exec(page.text);
+        // Multi-pass detection: run patterns by priority (1=highest, 2=medium, 3=lowest)
+        // with range locking to prevent lower-priority patterns from overlapping
+        const domainBoosts = computeDomainBoosts(page.text);
+        const lockedRanges: Array<{ start: number; end: number }> = [];
 
-          while (match) {
-            pageDetections.push(
-              mapMatchToDetection(page, regexRule.type, match[0], match.index, match.index + match[0].length, 'regex', 1),
-            );
-            match = regex.exec(page.text);
+        const isRangeLocked = (start: number, end: number): boolean => {
+          for (const locked of lockedRanges) {
+            // Overlap: the new range intersects an already-locked range
+            if (start < locked.end && end > locked.start) return true;
+          }
+          return false;
+        };
+
+        // Group patterns by priority
+        const passPriorities: Array<1 | 2 | 3> = [1, 2, 3];
+        const patternsByPriority = new Map<number, RegexPattern[]>();
+        for (const rule of REGEX_PATTERNS) {
+          const p = rule.priority ?? 2;
+          if (!patternsByPriority.has(p)) patternsByPriority.set(p, []);
+          patternsByPriority.get(p)!.push(rule);
+        }
+
+        for (const priority of passPriorities) {
+          const patterns = patternsByPriority.get(priority);
+          if (!patterns) continue;
+
+          for (const regexRule of patterns) {
+            const regex = new RegExp(regexRule.pattern.source, regexRule.pattern.flags);
+            const matches = safeExec(regex, page.text);
+
+            for (const match of matches) {
+              const matchStart = match.index;
+              const matchEnd = match.index + match[0].length;
+
+              // Range locking: skip if this range is already claimed by a higher-priority pattern
+              if (isRangeLocked(matchStart, matchEnd)) continue;
+
+              // Context-gating: skip match if required keywords are not nearby
+              if (regexRule.contextKeywords && regexRule.contextKeywords.length > 0) {
+                const windowSize = regexRule.contextWindowChars ?? 200;
+                const ctxStart = Math.max(0, matchStart - windowSize);
+                const ctxEnd = Math.min(page.text.length, matchEnd + windowSize);
+                const window = page.text.slice(ctxStart, ctxEnd).toLowerCase();
+                const hasKeyword = regexRule.contextKeywords.some(kw => window.includes(kw.toLowerCase()));
+                if (!hasKeyword) continue;
+              }
+
+              let confidence = regexRule.baseConfidence ?? 1;
+              if (regexRule.validate) {
+                const validated = regexRule.validate(match[0]);
+                if (validated === null) {
+                  if (regexRule.baseConfidence !== undefined) {
+                    // Keep with base confidence
+                  } else {
+                    continue;
+                  }
+                } else if (validated === -1) {
+                  // -1 means keep with base confidence (no adjustment)
+                } else {
+                  confidence = validated;
+                }
+              }
+
+              // Proximity-based context adjustment
+              confidence = adjustConfidence(
+                regexRule.type, confidence, page.text, matchStart, matchEnd, domainBoosts,
+              );
+
+              const explainParts: string[] = [`Matched ${regexRule.type} regex pattern`];
+              if (regexRule.validate) explainParts.push('checksum validated');
+              if (regexRule.contextKeywords) explainParts.push(`context keyword found within ${regexRule.contextWindowChars ?? 200} chars`);
+              explainParts.push(`priority ${regexRule.priority ?? 2}`);
+              const regexExplain = explainParts.join(', ') + `. Confidence: ${confidence.toFixed(2)}`;
+
+              pageDetections.push(
+                mapMatchToDetection(page, regexRule.type, match[0], matchStart, matchEnd, 'regex', confidence, regexExplain),
+              );
+
+              // Lock this range so lower-priority patterns can't overlap
+              lockedRanges.push({ start: matchStart, end: matchEnd });
+            }
           }
         }
       }
@@ -1436,6 +1964,7 @@ export class PIIDetector {
                   entity.end,
                   'ner',
                   entity.score,
+                  `Identified by NER model (${nerModel}). Confidence: ${entity.score.toFixed(2)}`,
                 ),
               );
             }
@@ -1466,8 +1995,12 @@ export class PIIDetector {
                 }
                 searchCursor = Math.max(searchCursor, end);
 
+                // Filter out common non-PII words from NER ORG/MISC results
+                const nerText = page.text.slice(start, end).trim();
+                if (type === 'ID_NUMBER' && NON_PII_NER_ORG_WORDS.has(nerText.toLowerCase())) continue;
+
                 pageDetections.push(
-                  mapMatchToDetection(page, type, page.text.slice(start, end), start, end, 'ner', token.score),
+                  mapMatchToDetection(page, type, nerText, start, end, 'ner', token.score, `Identified by NER model (${nerModel}). Confidence: ${token.score.toFixed(2)}`),
                 );
               }
             }
@@ -1480,17 +2013,87 @@ export class PIIDetector {
         }
       }
 
-      allDetections.push(...pageDetections);
+      // Apply context scoring before aggregation
+      const scoredDetections = applyContextScoring(pageDetections, page.text);
+      debugDetectorLog(`Page ${page.page} raw detections`, pageDetections.map((detection) => ({
+        type: detection.type,
+        text: detection.text,
+        source: detection.source,
+        confidence: detection.confidence,
+      })));
+      debugDetectorLog(`Page ${page.page} scored detections`, scoredDetections.map((detection) => ({
+        type: detection.type,
+        text: detection.text,
+        source: detection.source,
+        confidence: detection.confidence,
+      })));
+      allDetections.push(...scoredDetections);
     }
 
-    const filtered = deduplicateDetections(allDetections).filter((detection) => {
-      if (detection.text.trim().length <= 1) return false;
+    // Name propagation: confirmed PERSON names are searched across ALL pages
+    const confirmedNames = new Set<string>();
+    for (const d of allDetections) {
+      if (d.type === 'PERSON' && d.confidence >= 0.85 && d.text.trim().length > 3) {
+        confirmedNames.add(d.text.trim());
+      }
+    }
+    for (const name of confirmedNames) {
+      for (const page of pdf.pages) {
+        const existsOnPage = allDetections.some(
+          (d) => d.page === page.page && d.type === 'PERSON' && d.text.trim() === name,
+        );
+        if (existsOnPage) continue;
+
+        let searchFrom = 0;
+        while (true) {
+          const idx = page.text.indexOf(name, searchFrom);
+          if (idx < 0) break;
+          allDetections.push(
+            mapMatchToDetection(page, 'PERSON', name, idx, idx + name.length, 'context', 0.82),
+          );
+          searchFrom = idx + name.length;
+        }
+      }
+    }
+
+    const preFiltered = deduplicateDetections(allDetections);
+    debugDetectorLog('After initial dedupe', preFiltered.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
+
+    const droppedDuringFilter: Array<{ page: number; type: PiiType; text: string; reason: string; confidence: number; source: DetectionSource }> = [];
+    const dropDetection = (detection: Detection, reason: string): false => {
+      droppedDuringFilter.push({
+        page: detection.page,
+        type: detection.type,
+        text: detection.text,
+        reason,
+        confidence: detection.confidence,
+        source: detection.source,
+      });
+      return false;
+    };
+
+    const filtered = preFiltered.filter((detection) => {
+      if (detection.text.trim().length <= 1) return dropDetection(detection, 'text_too_short');
       const pageText = pdf.pages[detection.page - 1]?.text ?? '';
       const page = pdf.pages[detection.page - 1];
-      if (!page) return false;
+      if (!page) return dropDetection(detection, 'missing_page');
       if (typeof detection.start === 'number' && typeof detection.end === 'number') {
-        if (['PERSON', 'ADDRESS', 'EMAIL', 'PHONE'].includes(detection.type) && hasBusinessContext(pageText, detection.start, detection.end)) {
+        // High-confidence NER detections bypass the business context filter —
+        // the NER model has already classified these as entities.
+        const skipBusinessFilter =
+          (detection.source === 'ner' && detection.confidence >= 0.85) ||
+          (detection.source === 'regex' && detection.type === 'EMAIL');
+        if (!skipBusinessFilter && ['PERSON', 'ADDRESS', 'EMAIL', 'PHONE'].includes(detection.type) && hasBusinessContext(pageText, detection.start, detection.end)) {
           if (detection.type === 'PERSON') {
+            if (detection.source === 'context' && detection.confidence >= 0.95) {
+              return true;
+            }
             if (
               (!hasBusinessSectionLabelNearby(page, detection) && hasRecipientBlockGeometry(page, detection, 'PERSON')) ||
               hasPersonFieldContext(pageText, detection.start, detection.end) ||
@@ -1498,10 +2101,13 @@ export class PIIDetector {
             ) {
               // Keep recipient/person blocks even on business-heavy documents.
             } else {
-              return false;
+              return dropDetection(detection, 'business_context_person_rejected');
             }
           } else if (detection.type === 'ADDRESS') {
-            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return false;
+            if (detection.source === 'context' && detection.confidence >= 0.95 && !hasBusinessAddressContext(pageText, detection.start, detection.end)) {
+              return true;
+            }
+            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_address_context_rejected');
             if (
               (!hasBusinessSectionLabelNearby(page, detection) && hasRecipientBlockGeometry(page, detection, 'ADDRESS')) ||
               hasAddressFieldContext(pageText, detection.start, detection.end) ||
@@ -1509,55 +2115,76 @@ export class PIIDetector {
             ) {
               // Keep recipient address blocks even on business-heavy documents.
             } else {
-              return false;
+              return dropDetection(detection, 'business_context_address_rejected');
             }
+          } else if (detection.type === 'PHONE') {
+            if (!hasPhoneFieldContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_context_phone_rejected');
+            if (hasBusinessAddressContext(pageText, detection.start, detection.end)) return dropDetection(detection, 'business_address_context_phone_rejected');
           } else {
-            return false;
+            return dropDetection(detection, 'business_context_email_rejected');
           }
         }
       }
-      if (detection.type === 'PHONE') return isLikelyPhone(detection.text);
-      if (detection.type === 'EMAIL') return isLikelyEmail(detection.text);
-      if (detection.type === 'IBAN') return isLikelyIban(detection.text);
+      if (detection.type === 'PHONE') return isLikelyPhone(detection.text) || dropDetection(detection, 'phone_validation_failed');
+      if (detection.type === 'EMAIL') return isLikelyEmail(detection.text) || dropDetection(detection, 'email_validation_failed');
+      if (detection.type === 'IBAN') return isLikelyIban(detection.text) || dropDetection(detection, 'iban_validation_failed');
       if (detection.type === 'ID_NUMBER') {
-        if (!isLikelyIdNumber(detection.text)) return false;
+        if (!isLikelyIdNumber(detection.text)) return dropDetection(detection, 'id_validation_failed');
       }
-      if (detection.type === 'DATE_OF_BIRTH' && detection.source === 'ner') {
-        if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
-        if (!hasDobContext(pdf.pages[detection.page - 1]?.text ?? '', detection.start, detection.end)) return false;
+      if (detection.type === 'DATE_OF_BIRTH') {
+        if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'dob_missing_offsets');
+        if (!hasDobContext(pdf.pages[detection.page - 1]?.text ?? '', detection.start, detection.end)) return dropDetection(detection, 'dob_context_missing');
       }
       if (detection.type === 'ADDRESS') {
         if (detection.source === 'context') {
-          if (!isLikelyAddressContextValue(detection.text)) return false;
+          if (!isLikelyAddressContextValue(detection.text)) return dropDetection(detection, 'address_context_value_failed');
           if (!isLikelyAddress(detection.text)) {
-            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
+            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'address_missing_offsets');
             return (
               hasAddressFieldContext(pageText, detection.start, detection.end) ||
               hasAdjacentRecipientBlock(pageText, detection.start, detection.end, 'ADDRESS')
-            );
+            ) || dropDetection(detection, 'address_context_support_missing');
           }
           return true;
         }
-        return isLikelyAddress(detection.text);
+        // NER-sourced locations: trust the model for proper noun place names
+        if (detection.source === 'ner' && detection.confidence >= 0.85) {
+          const word = detection.text.trim();
+          if (word.length >= 2 && /^[A-ZÀ-ÖØ-Ý]/u.test(word) && !/\d/.test(word)) return true;
+        }
+        return isLikelyAddress(detection.text) || dropDetection(detection, 'address_validation_failed');
       }
       if (detection.type === 'PERSON') {
         if (detection.source === 'context') {
-          if (!isLikelyPersonContextValue(detection.text)) return false;
+          if (!isLikelyPersonContextValue(detection.text)) return dropDetection(detection, 'person_context_value_failed');
           const normalized = detection.text.trim().replace(/\s+/g, ' ');
           const parts = normalized.split(' ');
           if (parts.length === 1) {
-            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return false;
+            if (typeof detection.start !== 'number' || typeof detection.end !== 'number') return dropDetection(detection, 'person_missing_offsets');
             return (
               hasPersonFieldContext(pageText, detection.start, detection.end) ||
               hasAdjacentRecipientBlock(pageText, detection.start, detection.end, 'PERSON')
-            );
+            ) || dropDetection(detection, 'person_context_support_missing');
           }
           return true;
         }
-        return isLikelyPerson(detection.text);
+        // NER-sourced names: trust the model for single-word names if they look like proper nouns
+        if (detection.source === 'ner' && detection.confidence >= 0.85) {
+          const word = detection.text.trim();
+          if (word.length >= 2 && /^[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]+$/u.test(word)) return true;
+        }
+        return isLikelyPerson(detection.text) || dropDetection(detection, 'person_validation_failed');
       }
       return true;
     });
+    debugDetectorLog('Dropped during filter', droppedDuringFilter);
+    debugDetectorLog('After filter', filtered.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
 
     const nonPhone = filtered.filter((detection) => detection.type !== 'PHONE');
 
@@ -1577,9 +2204,16 @@ export class PIIDetector {
     });
 
     const resolved = resolvePersonOverAddress(baseFiltered);
+    debugDetectorLog('Final resolved detections', resolved.map((detection) => ({
+      page: detection.page,
+      type: detection.type,
+      text: detection.text,
+      source: detection.source,
+      confidence: detection.confidence,
+    })));
 
     if (!aggressiveLineMode) {
-      return deduplicateDetections(resolved);
+      return filterByAllowList(deduplicateDetections(resolved), options.allowList);
     }
 
     const expanded: Detection[] = [];
@@ -1588,6 +2222,6 @@ export class PIIDetector {
       expanded.push(...expandToLineDetections(page, pageBase));
     }
 
-    return deduplicateDetections([...resolved, ...expanded]);
+    return filterByAllowList(deduplicateDetections([...resolved, ...expanded], true), options.allowList);
   }
 }

@@ -55,4 +55,19 @@ describe('OCR Redaction', () => {
       expect(result.length).toBeGreaterThan(mockPdfBytes.length);
     });
   });
+
+  describe('applyPixelLevelRedactionsForText', () => {
+    it('returns original bytes unchanged when no detections are provided', async () => {
+      const { applyPixelLevelRedactionsForText } = await import('../core/ocr/ocr-redaction');
+      const fakeBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // %PDF header
+
+      const result = await applyPixelLevelRedactionsForText(fakeBytes, [], {
+        fileName: 'test.pdf',
+        bytes: fakeBytes,
+        pages: [],
+      });
+
+      expect(result).toBe(fakeBytes); // Same reference — no processing happened
+    });
+  });
 });

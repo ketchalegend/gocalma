@@ -21,6 +21,26 @@ vi.mock('../core/ocr/feature-flag', () => ({
   OCR_ENABLED: false,
 }));
 
+vi.mock('../core/redaction/audit-trail', () => ({
+  generateAuditTrail: vi.fn().mockResolvedValue({
+    timestamp: '2026-01-01T00:00:00.000Z',
+    documentHashPrefix: 'abc12345',
+    pageCount: 1,
+    detectionsByType: {},
+    riskScore: 0,
+    severity: 'clean',
+    redactionMode: 'redact',
+    passwordProtected: false,
+    pagesFlattened: false,
+    gocalmaVersion: '2.0.0',
+  }),
+  auditTrailToBlob: vi.fn().mockReturnValue(new Blob()),
+}));
+
+vi.mock('../core/redaction/page-flattener', () => ({
+  flattenAllPages: vi.fn().mockResolvedValue(new Uint8Array([7, 8, 9])),
+}));
+
 vi.mock('../core/redaction/token-service', () => {
   class MockTokenService {
     tokenizePage = vi.fn().mockReturnValue({
@@ -67,6 +87,7 @@ describe('Redaction Service', () => {
 
       expect(result).toHaveProperty('redactedPdfBlob');
       expect(result).toHaveProperty('encryptedKeyBlob');
+      expect(result).toHaveProperty('auditTrailBlob');
       expect(result.approvedDetections).toEqual(approvedDetections);
       expect(result.metricsSnapshot.detectionCount).toBe(1);
       expect(result.metricsSnapshot.approvedCount).toBe(1);

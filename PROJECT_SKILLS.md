@@ -18,10 +18,12 @@ Canonical challenge source of truth: `docs/CHALLENGE_SPEC.md`.
   - Core gate: text PDFs only.
   - Stretch report: OCR/image docs.
 
-## OCR Stretch Skill
-- Run OCR for low-text/image-first pages.
-- Map OCR word boxes to PDF coordinates.
-- Feed OCR detections into the same review and redaction flow.
+## OCR Skill
+- Per-page routing auto-classifies pages as text vs image and runs OCR only where needed.
+- Four-tier coordinate matching: exact, whitespace-normalized, word proximity, and fragment.
+- Fuzzy matching on deny-list terms for OCR error tolerance.
+- NER runs on OCR-extracted text for richer detection on image-only PDFs.
+- OCR detections feed into the same review and redaction flow.
 
 ## Docs & Demo Skill
 - Keep README current with scope, feature flags, and scripts.

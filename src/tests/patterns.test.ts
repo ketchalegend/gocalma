@@ -27,10 +27,51 @@ describe('PII Patterns', () => {
     it('does not match invalid IBANs', () => {
       expect('INVALID'.match(pattern)).toBeFalsy();
     });
+
+    describe('IBAN validation', () => {
+      it('accepts valid Swiss IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('CH93 0076 2011 6238 5295 7')).toBe(true);
+      });
+
+      it('accepts valid German IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('DE89 3704 0044 0532 0130 00')).toBe(true);
+      });
+
+      it('accepts valid French IBAN', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('FR76 3000 6000 0112 3456 7890 189')).toBe(true);
+      });
+
+      it('accepts IBAN with valid format but invalid checksum (synthetic data)', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        // Format and length are correct for CH — accepted at lower confidence
+        expect(isLikelyIban('CH44 3199 9123 0000 5512 8')).toBe(true);
+      });
+
+      it('MOD-97 validates real IBANs', async () => {
+        const { validateIbanMod97 } = await import('../core/pii/detector');
+        expect(validateIbanMod97('CH9300762011623852957')).toBe(true);
+        expect(validateIbanMod97('DE89370400440532013000')).toBe(true);
+        expect(validateIbanMod97('CH4431999123000055128')).toBe(false);
+      });
+
+      it('rejects IBAN with wrong length for country', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('CH93 0076 2011 6238 529')).toBe(false);
+      });
+
+      it('rejects IBAN with unknown country code', async () => {
+        const { isLikelyIban } = await import('../core/pii/detector');
+        expect(isLikelyIban('XX12 3456 7890 1234 5678')).toBe(false);
+      });
+    });
   });
 
   describe('PHONE', () => {
-    const pattern = REGEX_PATTERNS.find(p => p.type === 'PHONE')!.pattern;
+    // Use the generic PHONE pattern (has baseConfidence), not country-specific ones
+    const pattern = REGEX_PATTERNS.find(p => p.type === 'PHONE' && p.baseConfidence !== undefined)!.pattern;
 
     it('matches valid phone numbers', () => {
       expect('+41 79 123 45 67'.match(pattern)).toBeTruthy();

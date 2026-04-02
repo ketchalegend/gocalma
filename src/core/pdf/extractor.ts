@@ -1,6 +1,24 @@
 import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { ExtractedPage, ExtractedPdf, PageCharSpan, PageTextItem } from '../../types/domain';
 
+// Polyfill: ReadableStream async iteration (Symbol.asyncIterator) is not available
+// in all browsers. pdfjs-dist v5.x uses `for await...of` on ReadableStream internally,
+// which fails without this polyfill.
+if (typeof ReadableStream !== 'undefined' && !(Symbol.asyncIterator in ReadableStream.prototype)) {
+  (ReadableStream.prototype as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* (this: ReadableStream) {
+    const reader = this.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return;
+        yield value;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  };
+}
+
 let workerConfigured = false;
 
 async function ensureWorkerConfigured() {
@@ -85,15 +103,24 @@ export async function extractPdfFromBytes(bytes: Uint8Array, fileName: string): 
         const x = item.transform[4] ?? 0;
         const y = item.transform[5] ?? 0;
 
+        // Strip decorative noise characters from text items (common in designed PDFs/CVs)
+        const cleaned = item.str
+          .replace(/[|~•·■□▪▫●○◆◇★☆►▸▹→←↑↓\uf000-\uf8ff]/gu, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
         return {
-          text: item.str,
+          text: cleaned,
           x,
           y,
           width: item.width ?? 0,
           height: item.height ?? 10,
         } as PageTextItem;
       })
-      .filter((item): item is PageTextItem => Boolean(item && item.text.trim()))
+      .filter((item): item is PageTextItem => {
+        if (!item || !item.text.trim()) return false;
+        return true;
+      })
       .sort((a, b) => {
         const yDelta = b.y - a.y;
         if (Math.abs(yDelta) > 2) return yDelta;
