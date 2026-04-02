@@ -30,9 +30,17 @@ Tests live in `src/tests/` and are configured in `vite.config.ts` (jsdom environ
 The core pipeline: **extract text** -> **detect PII** -> **user review** -> **redact** -> **export**.
 
 - **`src/core/pdf/extractor.ts`** — Extracts text and layout from PDFs using `pdfjs-dist`. Produces `ExtractedPdf` with per-page text, bounding boxes, and character spans.
-- **`src/core/pii/detector.ts`** — Multi-strategy PII detection combining: regex patterns, local NER (Transformers.js via `@xenova/transformers`), optional local NER server, and context-based rules. All detection runs in-browser.
-- **`src/core/pii/patterns.ts`** — Regex patterns with per-type confidence scores and optional validators (e.g. Luhn check for credit cards).
-- **`src/core/ocr/ocr-detector.ts`** — Local OCR via `tesseract.js` for scanned/image-heavy pages, gated by feature flag in `ocr/feature-flag.ts`.
+- **`src/core/pii/detector.ts`** — Multi-strategy PII detection combining: regex patterns, local NER (Transformers.js via `@xenova/transformers`), optional local NER server, context-based rules, multi-pass detection with range locking, and allow/deny lists. All detection runs in-browser.
+- **`src/core/pii/patterns.ts`** — Regex patterns with per-type confidence scores, optional validators (e.g. Luhn, MOD-97, European ID checksums), and context-gating keywords.
+- **`src/core/pii/context-rules.ts`** — Context-based PII detection rules using keyword proximity patterns.
+- **`src/core/pii/context-scoring.ts`** — Proximity-based confidence adjustment using keyword distance.
+- **`src/core/pii/fuzzy-match.ts`** — Levenshtein distance fuzzy matching for OCR error tolerance on deny-list terms.
+- **`src/core/pii/safe-regex.ts`** — Safe regex execution with match limits to prevent ReDoS.
+- **`src/core/ocr/ocr-detector.ts`** — Local OCR via `tesseract.js` with per-page routing that auto-classifies pages as text vs image.
+- **`src/core/profiles/presets.ts`** — Compliance redaction profiles (Swiss DPA, EU GDPR, Healthcare, Financial, Full Scan).
+- **`src/core/detection/face-detector.ts`** — Canvas-based face/photo region detection.
+- **`src/core/detection/signature-detector.ts`** — Heuristic signature detection via keyword proximity and ink density.
+- **`src/core/detection/webgpu.ts`** — WebGPU acceleration detection with WASM fallback for NER.
 
 ### Redaction
 

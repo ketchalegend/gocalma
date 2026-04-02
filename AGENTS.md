@@ -35,8 +35,8 @@ Reference spec: `docs/CHALLENGE_SPEC.md`.
 - Deliverables present: public-repo-ready codebase, working demo flow, README architecture/usage.
 - Local-first guarantee: no plain document payload transmitted externally.
 
-## OCR Stretch Rules
-- OCR is controlled by `VITE_ENABLE_OCR=true`.
+## OCR Rules
+- OCR uses per-page routing that auto-classifies pages as text vs image (replaced the binary `VITE_ENABLE_OCR` flag).
 - OCR regressions must not reduce core gate outcomes.
 - Report OCR metrics separately from core gate metrics.
 

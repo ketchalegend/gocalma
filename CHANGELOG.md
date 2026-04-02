@@ -32,7 +32,7 @@ All notable improvements to GoCalma are documented here. This changelog is maint
 - Unit tests: **130 passing** (up from ~75)
 - No regressions on any ground-truth sample
 
-## Phase 2 — Detection Engine (Partial)
+## Phase 2 — Detection Engine
 
 ### European ID Validators with Checksum Verification
 10 new European government ID types with mathematical checksum validation:
@@ -91,3 +91,84 @@ Every validator rejects matches that fail the checksum (returns null, match drop
 - 16 new PII types with validation (10 European IDs + US SSN + passports + 3 tech secret types)
 - 7 country-specific phone patterns replacing single generic regex
 - GoCalma now detects more PII types with validation than any browser-based competitor
+
+## Phase 3 — Pipeline Intelligence
+
+### Per-Page OCR Routing
+- Replaced the binary OCR feature flag with automatic per-page classification
+- Each page is analyzed for text density and image content, then routed to the appropriate extraction path
+- Text-heavy pages skip OCR entirely, image-heavy pages get full OCR treatment
+- Mixed pages get both text extraction and OCR with deduplication
+
+### Coordinate Matching Fallbacks
+- Four-tier matching system: exact match, whitespace-normalized, word proximity, and fragment matching
+- Handles OCR output that doesn't perfectly align with PDF text layer coordinates
+- Sub-item position estimation for detections spanning multiple words
+
+### Fuzzy Matching for OCR Errors
+- Levenshtein distance matching on deny-list terms to handle common OCR character substitution errors
+- Configurable distance threshold for balancing precision and recall
+- Integrated into the deny-list detection pipeline for scanned documents
+
+### NER on OCR Text
+- OCR-extracted text is now fed through the NER pipeline for richer detection on image-only PDFs
+- NER detections on OCR text are mapped back to Tesseract word bounding boxes for accurate redaction
+
+### Metrics After Phase 3
+
+- Core text-PDF macro recall: **100.00%** (maintained)
+- Per-page routing eliminates unnecessary OCR overhead on text PDFs
+- Coordinate matching handles edge cases that previously caused misplaced redaction boxes
+
+## Phase 4 — User-Facing Features
+
+### Compliance Redaction Profiles
+- Five built-in presets: Swiss DPA, EU GDPR, Healthcare, Financial, and Full Scan
+- Each profile enables the PII types relevant to that compliance framework
+- Users can apply a profile and then customize individual type selections
+
+### Per-Type Redaction Strategies
+- You can now choose a different redaction mode for each PII type (e.g., mask names but redact IBANs)
+- Modes: redact (black box), mask (random initials), hash (#### characters), highlight (visual marker), synthesize (fake replacement data)
+- Threaded through the full pipeline including OCR overlay redaction for scanned pages
+
+### Consistent Anonymization in Synthesize Mode
+- Synthesized replacement values are now consistent across the document
+- The same original value always maps to the same synthetic replacement
+- Prevents correlation attacks where different fake names for the same person reveal the redaction pattern
+
+### Explain API
+- Every detection now carries an explanation of why it was flagged
+- Shows which detection strategy found it (regex, NER, OCR, context rule), the pattern that matched, and the confidence score
+- Surfaced in the review UI so users understand each detection before deciding
+
+### Metrics After Phase 4
+
+- Core text-PDF macro recall: **100.00%** (maintained)
+- Unit tests: **270+ passing**
+- Five compliance profiles cover the most common regulatory frameworks
+
+## Phase 5 — Next-Gen Detection
+
+### WebGPU Acceleration for NER
+- Auto-detects WebGPU availability and uses it for faster NER inference
+- Falls back to WASM automatically on browsers without WebGPU support
+- No user configuration needed
+
+### Face and Signature Detection
+- Canvas-based heuristic detection identifies photo regions (faces) and signature areas in PDFs
+- Uses skin-tone pixel density for face regions and ink density with keyword proximity for signatures
+- New PII types: `FACE` and `SIGNATURE` with `visual` detection source
+- Enabled by default with toggle controls in the UI
+
+### UI Redesign
+- Geist typography with compressed hero section
+- Grouped detection table replacing the flat card grid
+- Detections organized by PII type with collapsible sections and bulk select per group
+- Production debug logging gated behind DEV mode
+
+### Metrics After Phase 5
+
+- Core text-PDF macro recall: **100.00%** (maintained)
+- Unit tests: **38 test files, 299 tests passing**
+- All five roadmap phases complete and independently shippable

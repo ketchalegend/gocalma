@@ -35,7 +35,7 @@ No plain document payload is sent to third parties.
 
 The repository’s current evaluator clears the challenge gate on the core benchmark:
 
-- **Core text-PDF macro recall: 97.50%**
+- **Core text-PDF macro recall: 100.00%**
 
 This is above the stated challenge threshold of 90% recall for the core text-PDF path.
 
