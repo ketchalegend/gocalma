@@ -2,8 +2,8 @@
 
 :root {
   font-family: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
-  color: #EAEAEA;
-  background: #0A0A0A;
+  color: var(--text);
+  background: var(--bg);
   --bg: #0A0A0A;
   --panel: #111111;
   --panel-strong: #1A1A1A;
@@ -1419,5 +1419,64 @@ input[type="checkbox"] {
   .detect-pill {
     font-size: 0.72rem;
     padding: 0.25rem 0.5rem;
+  }
+}
+
+/* ── Light mode ── */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #FFFFFF;
+    --panel: #F5F3F0;
+    --panel-strong: #EBE8E4;
+    --panel-soft: rgba(0, 0, 0, 0.03);
+    --line: rgba(0, 0, 0, 0.12);
+    --line-strong: rgba(0, 0, 0, 0.25);
+    --text: #1A1A1A;
+    --muted: #666666;
+    --accent: #8B7355;
+    --accent-strong: #6B5740;
+    --accent-ink: #FDF8F2;
+    --ok: #2D6A4F;
+    --info: #1A1A1A;
+    --danger: #B91C1C;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    --score-clean: rgba(45, 106, 79, 0.08);
+    --score-low: rgba(0, 0, 0, 0.04);
+    --score-medium: rgba(139, 115, 85, 0.10);
+    --score-high: rgba(185, 28, 28, 0.10);
+    --score-critical: rgba(185, 28, 28, 0.18);
+  }
+
+  body::before {
+    background: none;
+  }
+
+  .logo-icon,
+  .step-num {
+    color: var(--accent-ink);
+  }
+
+  .trust-badge {
+    background: rgba(45, 106, 79, 0.08);
+    border-color: rgba(45, 106, 79, 0.2);
+    color: var(--ok);
+  }
+
+  input[type="text"],
+  input[type="password"],
+  select,
+  textarea {
+    background: var(--bg);
+    border-color: var(--line);
+    color: var(--text);
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #FFFFFF;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-strong);
   }
 }
