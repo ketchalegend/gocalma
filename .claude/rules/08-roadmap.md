@@ -7,8 +7,6 @@ globs: ["**/*"]
 
 GoCalma is a competition entry (Privacy & Open Source AI Tools). All improvements must be documented in `CHANGELOG.md` for the jury.
 
-**Full spec:** `docs/superpowers/specs/2026-03-28-gocalma-v2-roadmap-design.md`
-**Phase 1 plan:** `docs/superpowers/plans/2026-03-28-phase1-foundation.md`
 **Competitive research:** `docs/competitive-research.md`
 
 ## Guiding Principles

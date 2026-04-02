@@ -23,6 +23,14 @@ dist-ssr
 *.sln
 *.sw?
 
+# Debug and temp artifacts
+results.tsv
+eng.traineddata
+scripts/debug-detect.ts
+scripts/html-to-pdf.mjs
+.context/
+.playwright-mcp/
+
 # Test outputs
 test-results/
 playwright-report/
