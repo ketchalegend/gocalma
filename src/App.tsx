@@ -127,6 +127,15 @@ function LandingSection() {
   );
 }
 
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <strong>GoCalma</strong> — open source<br />
+      100% client-side. Your data never leaves your browser.
+    </footer>
+  );
+}
+
 export default function App() {
   return (
     <FilesProcessedProvider>
@@ -134,6 +143,7 @@ export default function App() {
         <BrandBar />
         <LandingSection />
         <RedactionTool />
+        <Footer />
       </main>
     </FilesProcessedProvider>
   );

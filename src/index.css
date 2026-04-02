@@ -329,6 +329,22 @@ a {
   .security-bar { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* ── Footer ── */
+.site-footer {
+  margin-top: 2rem;
+  padding: 1.5rem 1rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.site-footer strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
 .workflow-panel {
   position: relative;
   overflow: hidden;
