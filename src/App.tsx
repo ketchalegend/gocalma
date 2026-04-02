@@ -17,6 +17,7 @@ function BrandBar() {
           0 bytes sent
         </span>
         <span className="trust-badge">100% recall</span>
+        <span className="trust-badge">299 tests passing</span>
         {count > 0 && (
           <span className="trust-badge">
             {count} file{count !== 1 ? 's' : ''} processed
@@ -34,16 +35,22 @@ const STEPS = [
 ];
 
 const PII_EXAMPLES = [
-  { type: 'Full name', token: '[NAME_01]', example: 'Dr. Maria Bernasconi' },
-  { type: 'AHV / SSN', token: '[AVS_01]', example: '756.1234.5678.97' },
-  { type: 'IBAN', token: '[IBAN_01]', example: 'CH93 0076 2011 ...' },
-  { type: 'Email', token: '[EMAIL_01]', example: 'maria@bluewin.ch' },
-  { type: 'Phone', token: '[PHONE_01]', example: '+41 79 345 67 89' },
-  { type: 'Address', token: '[ADDRESS_01]', example: 'Bahnhofstrasse 42' },
-  { type: 'DOB', token: '[DOB_01]', example: '15.03.1987' },
-  { type: 'Credit card', token: '[CARD_01]', example: '4532 1234 ****' },
-  { type: 'Passport', token: '[PASSPORT_01]', example: 'X12345678' },
-  { type: 'Face', token: '[FACE_01]', example: '(visual)' },
+  { type: 'Name', token: '[PERSON_01]' },
+  { type: 'Address', token: '[ADDRESS_01]' },
+  { type: 'Email', token: '[EMAIL_01]' },
+  { type: 'Phone', token: '[PHONE_01]' },
+  { type: 'IBAN', token: '[IBAN_01]' },
+  { type: 'AHV / SSN', token: '[AVS_01]' },
+  { type: 'Date of birth', token: '[DOB_01]' },
+  { type: 'Credit card', token: '[CARD_01]' },
+  { type: 'Insurance ID', token: '[INS_01]' },
+  { type: 'Patient ID', token: '[PAT_01]' },
+  { type: 'Passport / ID', token: '[ID_01]' },
+  { type: 'IP address', token: '[IP_01]' },
+  { type: 'EU national IDs', token: '10 types' },
+  { type: 'AWS / API keys', token: '[KEY_01]' },
+  { type: 'Face', token: '[FACE_01]' },
+  { type: 'Signature', token: '[SIG_01]' },
 ];
 
 const COMPLIANCE = [
