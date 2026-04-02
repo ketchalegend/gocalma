@@ -207,7 +207,7 @@ a {
 .step-desc {
   font-size: 0.82rem;
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--text);
   margin: 0;
 }
 
@@ -282,7 +282,7 @@ a {
   margin: 0;
   font-size: 0.78rem;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--text);
 }
 
 /* Security stat bar */
@@ -367,13 +367,16 @@ a {
   color: var(--accent);
 }
 
-.panel-intro,
 .meta-row span,
 .stage-item p,
 .toggle-card p,
 .file-input-hint,
 .review-header p {
   color: var(--muted);
+}
+
+.panel-intro {
+  color: var(--text);
 }
 
 .stage-index,

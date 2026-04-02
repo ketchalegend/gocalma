@@ -553,10 +553,10 @@ export function RedactionTool() {
           <aside className="workflow-sidebar">
             <div className="workflow-panel workflow-steps">
               <p className="eyebrow">Workflow</p>
-              <h2>Redaction control room</h2>
+              <h2>Document Redaction</h2>
               <p className="panel-intro">
-                High-recall local detection for standard PDFs, scanned documents, and phone-captured inputs,
-                with review before export.
+                Detect and redact sensitive information from PDFs entirely on your device.
+                Review all findings before export.
               </p>
 
               <ol className="stage-list">

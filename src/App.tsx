@@ -55,7 +55,7 @@ const PII_EXAMPLES = [
 
 const COMPLIANCE = [
   { title: 'Swiss DSG / nDSG', desc: 'AHV numbers, CH-IBANs, and Swiss address formats detected by default.' },
-  { title: 'EU GDPR', desc: 'No personal data leaves your device. Anonymized data is out of GDPR scope.' },
+  { title: 'EU GDPR', desc: 'All processing happens locally on your device. No personal data is transmitted to any server.' },
   { title: 'Healthcare', desc: 'Patient IDs, insurance numbers, and medical identifiers detected and redacted.' },
   { title: 'Financial', desc: 'IBANs with MOD-97 validation, credit cards with Luhn check, account numbers.' },
 ];
